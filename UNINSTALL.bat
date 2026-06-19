@@ -1,7 +1,7 @@
 @echo off
-chcp 65001 >nul
+chcp 949 >nul
 setlocal EnableDelayedExpansion
-title Supabase CLI - Safe Uninstaller
+title Supabase CLI - Safe Uninstaller (안전 제거)
 
 REM ============================================
 REM   Supabase CLI - Safe Uninstaller v2
@@ -12,108 +12,114 @@ set "SCRIPT_DIR=%~dp0"
 set "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
 cd /d "%SCRIPT_DIR%"
 
+if not defined KIT_FROM_START (
+    echo.
+    echo   [TIP] 보통은 '시작하기.bat' 에서 8번 '제거' 를 누르는 게 더 쉽습니다.
+)
+
 echo.
 echo ============================================
 echo   Supabase CLI - Safe Uninstaller
+echo   안전 제거 프로그램
 echo ============================================
 echo.
-echo   This will REMOVE:
-echo     - Supabase CLI (Scoop package)
-echo     - Supabase Scoop bucket
-echo     - Supabase config folder (~/.supabase)
-echo     - npx cache for supabase (optional)
+echo   This will REMOVE (지웁니다):
+echo     - Supabase CLI (Scoop package / 스쿱 패키지)
+echo     - Supabase Scoop bucket (저장소)
+echo     - Supabase config folder (설정 폴더 ~/.supabase)
+echo     - npx cache for supabase (npx 캐시, optional)
 echo.
-echo   This will NOT remove:
-echo     - Scoop itself
+echo   This will NOT remove (지우지 않습니다):
+echo     - Scoop itself (스쿱 본체)
 echo     - Git
 echo     - Docker Desktop
-echo     - Your project files
+echo     - Your project files (내 프로젝트 파일)
 echo.
 
 set "CONFIRM="
-set /p CONFIRM=Do you want to uninstall Supabase CLI? (Y/N): 
+set /p CONFIRM=Do you want to uninstall Supabase CLI? 제거할까요? (Y=예 / N=아니오):
 if /i "!CONFIRM!" NEQ "Y" (
     echo.
-    echo   Uninstall cancelled.
+    echo   Uninstall cancelled. 제거를 취소했습니다.
     pause
     exit /b 0
 )
 
 echo.
 echo ============================================
-echo   Starting safe removal...
+echo   Starting safe removal... (안전하게 제거를 시작합니다)
 echo ============================================
 echo.
 
 REM === Step 1: Stop running containers ===
-echo [Step 1/5] Stopping local containers (if running)...
+echo [Step 1/5] Stopping local containers (if running)... (로컬 컨테이너 중지 중)
 where supabase >nul 2>&1
 if %ERRORLEVEL% EQU 0 (
     call supabase stop --no-backup 2>nul
-    echo   Containers stopped. [OK]
+    echo   Containers stopped. 컨테이너 중지됨. [OK]
 ) else (
-    echo   Supabase CLI not found. Skipping. [SKIP]
+    echo   Supabase CLI not found. Skipping. 없어서 건너뜀. [SKIP]
 )
 echo.
 
 REM === Step 2: Uninstall via Scoop ===
-echo [Step 2/5] Removing Supabase CLI via Scoop...
+echo [Step 2/5] Removing Supabase CLI via Scoop... (스쿱으로 Supabase 제거 중)
 where scoop >nul 2>&1
 if %ERRORLEVEL% EQU 0 (
     call scoop uninstall supabase 2>nul
-    echo   Supabase CLI removed. [OK]
+    echo   Supabase CLI removed. Supabase 제거됨. [OK]
     echo.
-    echo   Removing Supabase Scoop bucket...
+    echo   Removing Supabase Scoop bucket... (저장소 제거 중)
     call scoop bucket rm supabase 2>nul
-    echo   Bucket removed. [OK]
+    echo   Bucket removed. 저장소 제거됨. [OK]
 ) else (
-    echo   Scoop not found. Skipping. [SKIP]
+    echo   Scoop not found. Skipping. 스쿱이 없어 건너뜀. [SKIP]
 )
 echo.
 
 REM === Step 3: Remove config folder (goto-based to avoid set /p in parens) ===
-echo [Step 3/5] Removing Supabase config folder...
+echo [Step 3/5] Removing Supabase config folder... (설정 폴더 제거 중)
 set "SUPA_CONFIG=%USERPROFILE%\.supabase"
 if not exist "!SUPA_CONFIG!" goto :NO_CONFIG_FOLDER
-echo   Found: !SUPA_CONFIG!
+echo   Found (발견): !SUPA_CONFIG!
 set "DELCONF="
-set /p DELCONF=Delete this folder and tokens? (Y/N): 
+set /p DELCONF=Delete this folder and tokens? 이 폴더와 토큰을 지울까요? (Y=예 / N=아니오):
 if /i "!DELCONF!" NEQ "Y" goto :SKIP_CONFIG_DEL
 rmdir /s /q "!SUPA_CONFIG!"
-echo   Config folder deleted. [OK]
+echo   Config folder deleted. 설정 폴더 삭제됨. [OK]
 goto :CONFIG_DONE
 
 :SKIP_CONFIG_DEL
-echo   Config folder kept. [SKIP]
+echo   Config folder kept. 설정 폴더 유지함. [SKIP]
 goto :CONFIG_DONE
 
 :NO_CONFIG_FOLDER
-echo   No config folder found. [SKIP]
+echo   No config folder found. 설정 폴더 없음. [SKIP]
 
 :CONFIG_DONE
 echo.
 
 REM === Step 4: Check npm global install ===
-echo [Step 4/5] Checking npm-based installs...
+echo [Step 4/5] Checking npm-based installs... (npm 설치 확인 중)
 where npm >nul 2>&1
 if %ERRORLEVEL% EQU 0 (
     for /f "tokens=*" %%i in ('npm list -g supabase 2^>nul ^| findstr supabase') do (
-        echo   Found npm global install. Removing...
+        echo   Found npm global install. Removing... (npm 전역 설치 발견, 제거 중)
         call npm uninstall -g supabase 2>nul
-        echo   npm supabase removed. [OK]
+        echo   npm supabase removed. npm 제거됨. [OK]
     )
 ) else (
-    echo   npm not found. Skipping. [SKIP]
+    echo   npm not found. Skipping. npm 없어 건너뜀. [SKIP]
 )
 echo.
 
 REM === Step 5: Clean npx cache ===
-echo [Step 5/5] Cleaning npx cache for supabase...
+echo [Step 5/5] Cleaning npx cache for supabase... (npx 캐시 정리 중)
 set "NPX_CACHE=%LOCALAPPDATA%\npm-cache\_npx"
 if not exist "!NPX_CACHE!" goto :NO_NPX_CACHE
-echo   Found npx cache: !NPX_CACHE!
+echo   Found npx cache (발견): !NPX_CACHE!
 set "DELNPX="
-set /p DELNPX=Clean npx supabase cache? (Y/N): 
+set /p DELNPX=Clean npx supabase cache? npx 캐시를 정리할까요? (Y=예 / N=아니오):
 if /i "!DELNPX!" NEQ "Y" goto :SKIP_NPX_CACHE
 REM === Search and delete supabase-related npx cache dirs ===
 for /d %%d in ("!NPX_CACHE!\*") do (
@@ -121,48 +127,49 @@ for /d %%d in ("!NPX_CACHE!\*") do (
         rmdir /s /q "%%d" 2>nul
     )
 )
-echo   npx cache cleaned. [OK]
+echo   npx cache cleaned. npx 캐시 정리됨. [OK]
 goto :NPX_DONE
 
 :SKIP_NPX_CACHE
-echo   npx cache kept. [SKIP]
+echo   npx cache kept. npx 캐시 유지함. [SKIP]
 goto :NPX_DONE
 
 :NO_NPX_CACHE
-echo   No npx cache found. [SKIP]
+echo   No npx cache found. npx 캐시 없음. [SKIP]
 
 :NPX_DONE
 echo.
 
 REM === VERIFY ===
 echo ============================================
-echo   Checking removal...
+echo   Checking removal... (제거 확인)
 echo ============================================
 where supabase >nul 2>&1
 if %ERRORLEVEL% EQU 0 (
     echo.
     echo   [WARNING] 'supabase' still found in PATH.
-    echo   Restart your terminal or check manually.
+    echo   [경고] 'supabase' 가 아직 PATH 에 남아 있습니다.
+    echo   Restart your terminal or check manually. (창을 새로 열거나 직접 확인하세요)
 ) else (
     echo.
-    echo   Supabase CLI removed successfully. [OK]
+    echo   Supabase CLI removed successfully. 제거 완료. [OK]
 )
 echo.
 
 echo ============================================
-echo   UNINSTALL COMPLETE!
+echo   UNINSTALL COMPLETE!  제거 완료!
 echo ============================================
 echo.
-echo   Removed:
-echo     - Supabase CLI binary
-echo     - Supabase Scoop bucket
-echo     - Config folder (if you chose Yes)
+echo   Removed (지운 것):
+echo     - Supabase CLI binary (실행 파일)
+echo     - Supabase Scoop bucket (저장소)
+echo     - Config folder (설정 폴더, if you chose Yes)
 echo     - npx cache (if you chose Yes)
 echo.
-echo   NOT removed:
-echo     - Scoop, Git, Docker, your project files
+echo   NOT removed (안 지운 것):
+echo     - Scoop, Git, Docker, your project files (내 프로젝트 파일)
 echo.
-echo   To also remove Docker images:
+echo   To also remove Docker images (도커 이미지까지 지우려면):
 echo     docker system prune -a
 echo.
 pause
