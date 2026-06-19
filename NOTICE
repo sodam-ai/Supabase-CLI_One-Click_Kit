@@ -1,0 +1,66 @@
+Supabase CLI One-Click Kit
+Copyright 2026 SoDam AI Studio
+
+Licensed under the Apache License, Version 2.0 (the "License").
+You may obtain a copy of the License in the LICENSE file in this directory,
+or at: http://www.apache.org/licenses/LICENSE-2.0
+
+------------------------------------------------------------------------
+TRADEMARK / AFFILIATION NOTICE
+------------------------------------------------------------------------
+This kit is an UNOFFICIAL helper for installing and using the Supabase CLI
+on Windows. It is NOT affiliated with, sponsored by, or endorsed by
+Supabase, Inc. or Docker, Inc.
+
+"Supabase" is a trademark of Supabase, Inc.
+"Docker" is a trademark of Docker, Inc.
+
+------------------------------------------------------------------------
+THIRD-PARTY TOOLS (licenses & commercial-use terms)
+------------------------------------------------------------------------
+This kit does NOT redistribute the tools below. It only helps you download
+and install them from their official sources onto your own machine. Each tool
+is governed by its own license and terms. Always confirm the current terms at
+the official source before commercial use.
+
+- Supabase CLI
+  (c) Supabase, Inc.
+  License: MIT (permissive; commercial use permitted)
+  https://github.com/supabase/cli
+
+- Scoop (Windows package manager)
+  License: Unlicense / MIT (permissive)
+  https://github.com/ScoopInstaller/Scoop
+
+- Git
+  License: GNU General Public License v2 (GPL-2.0)
+  https://git-scm.com
+
+- Docker Desktop (OPTIONAL - only needed for local development)
+  License: Docker Subscription Service Agreement (NOT open source)
+  Free for: personal use, education, non-commercial open source, OR a small
+  business that has BOTH fewer than 250 employees AND less than US $10,000,000
+  in annual revenue. Organizations exceeding EITHER threshold (250+ employees
+  OR $10M+ annual revenue) require a PAID subscription (Pro/Team/Business) for
+  commercial use.
+  Terms: https://docs.docker.com/subscription/desktop-license/
+  https://www.docker.com
+
+------------------------------------------------------------------------
+COMMERCIAL USE SUMMARY
+------------------------------------------------------------------------
+- This kit (Apache-2.0), Supabase CLI (MIT), Scoop (Unlicense/MIT), and Git
+  (GPL-2.0) may be used commercially as tools.
+- Docker Desktop is OPTIONAL and is the ONLY component with commercial-use
+  restrictions (see above). If you only use a remote/cloud Supabase project
+  (kit menu 2 -> 4), Docker is not required and its terms do not apply to you.
+- Your use of the Supabase service itself is subject to Supabase's terms and
+  pricing (including free-tier limits).
+
+------------------------------------------------------------------------
+DISCLAIMER
+------------------------------------------------------------------------
+This kit is provided "AS IS", without warranty of any kind. Some Supabase
+operations (e.g. database push/reset, function deletion) are irreversible and
+may cause data loss or charges. You are responsible for verifying actions
+before confirming them. Use at your own risk.

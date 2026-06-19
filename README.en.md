@@ -1,141 +1,277 @@
-# Supabase CLI - One-Click Kit (Windows)
+# Supabase CLI One-Click Kit
 
-> No coding knowledge required! Install and use the Supabase CLI on Windows with just a double-click.
+The easiest way to **install, run, use, and remove the Supabase CLI** on Windows.
+You don't need to know any commands — **just pick a number in the Korean-first menu** (English labels included).
 
-**Made by:** SoDam AI Studio  
-**Version:** v1.0.0  
-**Platform:** Windows 10 / 11
+> **What is Supabase?** — An online service that gives your website/app a **database, login (auth),
+> and file storage** all at once. The **CLI** is a small command program that lets you control it from
+> your computer, and **this kit** is a number menu that runs those hard commands for you.
 
----
-
-## What is Supabase?
-
-Supabase is a service that lets you easily create and manage a **database** for your app or website.
-Features like user authentication, posts, and file storage are available for free.
-
-This kit helps you install and use the Supabase **CLI (Command Line Interface)** on Windows — no terminal experience needed.
+> ✅ **No administrator rights required (safe).** Everything installs into your user folder only — no
+> "Do you want to allow this app to make changes?" prompt.
 
 ---
 
-## Key Features
+## Table of Contents
 
-| File | Purpose |
-|------|---------|
-| `INSTALL.bat` | Automatically installs Supabase CLI (includes Scoop and Git) |
-| `RUN.bat` | 41 features accessible through a numbered menu |
-| `UNINSTALL.bat` | Safely removes Supabase CLI |
+1. [Prerequisites](#1-prerequisites)
+2. [Required programs (mostly auto-installed)](#2-required-programs-mostly-auto-installed)
+3. [Download & where to put the folder](#3-download--where-to-put-the-folder)
+4. [Quick start (3 steps)](#4-quick-start-3-steps)
+5. [Menu at a glance (run / use / operate)](#5-menu-at-a-glance-run--use--operate)
+6. [Full workflow](#6-full-workflow)
+7. [What command each menu actually runs](#7-what-command-each-menu-actually-runs)
+8. [Troubleshooting](#8-troubleshooting)
+9. [How to uninstall](#9-how-to-uninstall)
+10. [Safety notes (irreversible actions)](#10-safety-notes-irreversible-actions)
+11. [Files & document locations](#11-files--document-locations)
+12. [License, copyright & commercial use](#12-license-copyright--commercial-use)
 
-### RUN.bat Menu Features (41 items)
-
-- **Account**: Login / Logout
-- **Version**: Check version, update, view service versions
-- **Project Setup**: Init new project, link to remote, bootstrap from template
-- **Local Development**: Start/Stop/Status for local Supabase (requires Docker)
-- **Database**: Pull, Push, Reset, Diff, Dump, Lint
-- **Migrations**: New, List, Apply, Squash
-- **Edge Functions**: New, Serve, Deploy, List, Delete
-- **Projects & Orgs**: List projects, list orgs, show API keys
-- **Secrets**: List, Set, Remove
-- **Code Generation**: Generate TypeScript types
-- **Storage**: List objects, Upload, Download
-- **Inspect**: DB statistics report
-- **SSO / Domains**: Manage SSO providers, manage custom domains
-- **Other**: Full help, run custom command
+> 📄 For a gentler, step-by-step walkthrough, see **`GUIDE.en.md`**.
+> 🇰🇷 Korean: **`README.md`** (full) · **`왕초보가이드.md`** (beginner guide).
 
 ---
 
-## Installation Guide (Beginner-Friendly)
+## 1. Prerequisites
 
-### Step 1: Download This Kit
+| Item | Required? | Notes |
+|------|:--:|------|
+| **Windows 10 or 11** | Required | This kit is Windows-only. |
+| **Internet connection** | Required | Used to download tools and connect to Supabase. |
+| **Free Supabase account + project** | Required to use a cloud project | See sign-up below (1 min, no card). |
+| **Docker Desktop** | Optional | Needed **only for local preview (menu 5)**. If you only use a cloud project, you **don't need it**. |
 
-Click **`Code` → `Download ZIP`** on the top right of this GitHub page, and extract it to any folder.
+### Sign up for Supabase (free, 1 min, no credit card)
 
-Or download `Supabase-CLI_One-Click_Kit.7z` from the Releases tab.
+1. Open [supabase.com](https://supabase.com) → **Start your project / Sign up** (Google/GitHub login works too).
+2. Click **New Project** and create one (name, password; pick a nearby region).
+3. Note your **Project ID (= Reference ID)** at: **Settings → General → Reference ID** (a short
+   letters+numbers string, used later in menu `4`).
 
-### Step 2: Run INSTALL.bat
-
-1. Open the extracted folder and find **`INSTALL.bat`**.
-2. **Double-click** it.
-3. A black window (Command Prompt) will appear — follow the on-screen prompts and type `Y` or `N` as needed.
-4. When you see `INSTALL COMPLETE!`, you're done.
-
-> **First run** installs Scoop (a package manager) and Git automatically. An internet connection is required.
-
-### Step 3: Use RUN.bat
-
-1. **Double-click** `RUN.bat`.
-2. A numbered menu will appear.
-3. Type the number of the feature you want and press Enter.
-4. Start with `1` to log in to your Supabase account.
+> The free plan is enough to start. It has limits (e.g. ~500MB database); exceeding them may pause the
+> project or require a paid upgrade.
 
 ---
 
-## Environment Variables
+## 2. Required programs (mostly auto-installed)
 
-No environment variable setup is required.  
-Log in to your Supabase account via `RUN.bat → 1. Login`.  
-(Your browser will open automatically, or you can paste an access token.)
+When you press menu `1` (First-time setup), the following are installed **automatically and without admin
+rights**, in order. You don't need to install them yourself.
+
+| Program | Role | How it's installed |
+|---------|------|--------------------|
+| **Scoop** | A safe Windows package manager (installs to your user folder only) | Auto by menu `1` |
+| **Git** | Used by Scoop to fetch Supabase | Auto by menu `1` |
+| **Supabase CLI** | The core tool | Auto by menu `1` (`scoop install supabase`) |
+| **Docker Desktop** | (Optional) for local development | Manual: <https://www.docker.com/products/docker-desktop/> |
+
+> **Node.js is NOT required.** This kit installs via Scoop, so you don't need Node.js.
+> (If all else fails, the kit also mentions an `npx supabase` fallback.)
 
 ---
 
-## Local Development (Optional)
+## 3. Download & where to put the folder
 
-To use `RUN.bat → 9. Start Local Supabase`, you need **Docker Desktop**.
-
-- Download: [https://www.docker.com/products/docker-desktop/](https://www.docker.com/products/docker-desktop/)
-- Make sure Docker Desktop is running before starting local Supabase.
+1. Get this kit folder (if it's a zip, **extract it**), then keep the **whole folder** somewhere handy
+   (e.g. Desktop or Documents).
+2. All files must stay together for it to work. **Do not move `시작하기.bat` out on its own.**
+3. Windows may "block" files downloaded from the internet; this kit **automatically unblocks** them on
+   launch. If a blue warning still appears, see [Troubleshooting](#8-troubleshooting).
 
 ---
 
-## Folder Structure
+## 4. Quick start (3 steps)
+
+1. **Double-click `시작하기.bat`** (the Korean launcher; English labels included).
+2. Press the number the screen **recommends ("추천: N")** — usually `1` install → `2` login.
+3. Done! The screen always tells you "what to press next," so there's no order to memorize.
+
+> ⚠️ **Do not double-click `INSTALL.bat` / `RUN.bat` / `UNINSTALL.bat` directly.** They are internal
+> engines. Always start from **`시작하기.bat`**, which guides install → login → all features in order.
+
+---
+
+## 5. Menu at a glance (run / use / operate)
+
+Double-clicking `시작하기.bat` shows the menu below. The top shows your **current state (installed/login)**
+and a **recommended next number**.
+
+| No. | Menu | What it does | Notes |
+|:--:|------|--------------|------|
+| **1** | First-time setup | Install Supabase (Scoop→Git→Supabase) | One-time. No admin needed |
+| **2** | Login | Connect your Supabase account | Needed before using a cloud project |
+| **3** | New project | Create Supabase config files in this folder | Does not delete your files |
+| **4** | Link project | Connect to an existing online project | Needs your **Project ID** |
+| **5** | Start local dev | Preview on your own computer | **Requires Docker** |
+| **6** | Full feature menu | All 41 advanced features | Includes irreversible actions — be careful |
+| **7** | Open the guide | Opens the beginner guide in Notepad | |
+| **8** | Uninstall | Cleanly remove only Supabase | Keeps Git, Docker, your files |
+| **9** | **Troubleshooting** | **Status check + self-fix (start here when stuck!)** | Unblock files, re-check, open guide |
+| **0** | Exit | Close the window | |
+
+> **Improved login detection**: the login token is usually stored in the **Windows Credential Manager**.
+> This kit checks both that store and the token file, fixing the old issue where a logged-in user was
+> wrongly shown as "not logged in."
+
+---
+
+## 6. Full workflow
 
 ```
-Supabase-CLI/
-├── INSTALL.bat              # Installer script
-├── RUN.bat                  # Main menu (41 features)
-├── UNINSTALL.bat            # Uninstaller script
-├── generate_supabase_bat.py # Source generator for bat files
-├── .gitignore
-├── LICENSE
-├── README.md                # Korean documentation
-└── README.en.md             # This file (English)
+[Double-click 시작하기.bat]
+        │
+        ▼
+   (1) First-time setup ── install Supabase
+        │
+        ▼
+   (2) Login ──────────── connect your account
+        │
+        ├───────────────┐
+        ▼               ▼
+ (4) Link project    (3) New project
+  = use your cloud DB   = start fresh in this folder
+  (no Docker)              │
+        │               ▼
+        │        (5) Start local dev (needs Docker)
+        │           Studio: http://localhost:54323
+        ▼
+   (6) Do real work in the Full feature menu
+        │   (migrations, functions, secrets, DB...)
+        ▼
+   (8) Uninstall when done / (9) Troubleshoot if stuck
 ```
 
----
-
-## How to Uninstall
-
-1. **Double-click** `UNINSTALL.bat`.
-2. Type `Y` to safely remove only the Supabase CLI.
-3. Scoop, Git, Docker, and your project files will NOT be removed.
+Recommended beginner path: **1 install → 2 login → 4 link → 6 full features** (use a cloud project, no Docker).
 
 ---
 
-## Important Notes
+## 7. What command each menu actually runs
 
-- **No admin rights needed**: This kit runs without Administrator privileges.
-- **Internet required**: An internet connection is needed for installation and updates.
-- **Token security**: Your Supabase access token is stored at `%USERPROFILE%\.supabase\access-token`. Do not share this file with others.
-- **DB Push caution**: `13. DB Push` applies changes to your remote database. Use with care.
-- **DB Reset caution**: `14. DB Reset` wipes your local database. All local data will be lost.
-- **Docker required**: Local development features (items 9–11) require Docker Desktop to be running.
+For the curious — you never have to type these yourself.
+
+| Menu / action | Actual command |
+|---------------|----------------|
+| 1 First-time setup | `scoop install supabase` (auto-prepares Scoop & Git) |
+| 2 Login | `supabase login` |
+| Logout (in Full menu) | `supabase logout --yes` *(clears Credential Manager + file)* |
+| 3 New project | `supabase init` |
+| 4 Link project | `supabase link --project-ref <PROJECT_ID>` |
+| 5 Start local dev | `supabase start` *(needs Docker)* |
+| Stop local dev | `supabase stop` |
+| Status | `supabase status` |
+| DB pull | `supabase db pull` |
+| **DB push (remote)** | `supabase db push` *(🔴 changes your REAL cloud DB — requires uppercase `YES`)* |
+| DB reset (local) | `supabase db reset` |
+| New migration | `supabase migration new <name>` |
+| Apply migrations | `supabase migration up` |
+| New function | `supabase functions new <name>` |
+| Deploy function | `supabase functions deploy <name>` |
+| Secrets list/set | `supabase secrets list` / `supabase secrets set` |
+| Generate types | `supabase gen types typescript` |
+| Projects list | `supabase projects list` |
+| Version | `supabase --version` |
+| Full help | `supabase --help` |
+
+> All 41 features are selectable by number in menu `6` (Full feature menu).
 
 ---
 
-## FAQ
+## 8. Troubleshooting
 
-**Q: I get an error during installation.**  
-A: Close the window and run `INSTALL.bat` again. After Scoop installs, a new terminal window may be needed.
+**Easiest first step**: press menu **`9` Troubleshooting**. It re-checks your status and lets you unblock
+downloaded files, refresh, and open the guide — all in one place.
 
-**Q: It says `supabase` command not found.**  
-A: Run `INSTALL.bat` first, then open a new window and run `RUN.bat`.
+| If you see | Meaning | Do this |
+|---|---|---|
+| `Supabase CLI is not installed` | Not installed yet | Install via menu `1` |
+| Still shows "not installed" after install | New location not read yet | Close the window, double-click `시작하기.bat` again |
+| `Scoop install may need a terminal restart` | Needs a fresh window | Close and re-run |
+| "Windows protected your PC" (blue warning) | Internet-file safety check | **More info → Run anyway**, or menu `9` "unblock downloads" |
+| Browser won't open at login | Default browser/network issue | Copy the URL shown and paste it into your browser (guide step 2) |
+| `Cannot connect to the Docker daemon` | Docker not running | Start Docker Desktop (green), or use a cloud project (2→4) |
+| `Cannot find project ref` / not linked | Project not linked | Link first via menu `4` |
+| `network` / `timeout` / `dial tcp` | Internet/firewall issue | Check internet; on a corporate network retry later; temporarily disable AV/firewall |
 
-**Q: Local Supabase won't start.**  
-A: Make sure Docker Desktop is installed and currently running.
+> When stuck, **closing the window and re-running `시작하기.bat`** fixes half of all problems.
+> Tip: select and copy the error text so you can show it exactly when asking for help.
 
 ---
 
-## License
+## 9. How to uninstall
 
-MIT License — see the [LICENSE](LICENSE) file for details.  
-Copyright © 2026 SoDam AI Studio
+- Press menu **`8`** (Uninstall) to cleanly remove only Supabase (no admin rights).
+- **Removed**: Supabase CLI, and (if you choose) its config folder.
+- **Kept**: Git, Docker, and your own project files — don't worry.
+
+---
+
+## 10. Safety notes (irreversible actions)
+
+- 🔴 **Irreversible actions** (push to cloud DB, reset data, delete functions) are **deliberately kept out
+  of the Korean start menu (1–9).** They appear only in the Full feature menu (`6`) and **ask for
+  confirmation** before running.
+- 💰 **`DB Push` changes your REAL (remote) cloud database.** This version now **requires you to type
+  uppercase `YES`** to proceed. Make sure you're linked to the right project. Exceeding the free limit
+  (~500MB) may incur charges or be blocked.
+- 🟡 Your **login token** is like a password. Keep it hidden while screen-sharing.
+- 🟢 When confused, exit with `0` anytime and restart from `시작하기.bat`.
+
+---
+
+## 11. Files & document locations
+
+What's inside this kit folder:
+
+| File | Description |
+|------|-------------|
+| **시작하기.bat** | 👉 **Start here** (Korean menu screen) |
+| 왕초보가이드.md / .pdf | Step-by-step beginner guide (Korean) |
+| README.md / .pdf | Full guide (Korean) |
+| README.en.md / .pdf | Full guide (English, this document) |
+| GUIDE.en.md / .pdf | Beginner guide (English) |
+| lib\start.ps1 | The actual Korean menu logic (no need to open) |
+| INSTALL.bat | Install engine — *not for direct double-click* |
+| RUN.bat | 41-feature advanced menu — *not for direct double-click* |
+| UNINSTALL.bat | Safe uninstall engine — *not for direct double-click* |
+| LICENSE | This kit's license (Apache-2.0) |
+| NOTICE | Copyright, trademark & third-party attribution |
+
+> Documents sit at the top of the kit folder as **MD + PDF pairs**. The content is identical.
+
+---
+
+## 12. License, copyright & commercial use
+
+> The following is summarized with a **strict** reading. For the full text, see `LICENSE`/`NOTICE` and each
+> tool's official repository.
+
+### This kit
+- **License: Apache License 2.0** — © 2026 SoDam AI Studio. Free to use, modify, and redistribute
+  (keep the license and copyright notices; state your changes).
+
+### Third-party tools this kit helps you install/use (the kit does NOT redistribute them — they download from official sources)
+
+| Tool | License | Commercial use |
+|------|---------|----------------|
+| **Supabase CLI** (© Supabase, Inc.) | **MIT** | Free (commercial use allowed) |
+| **Scoop** | **Unlicense / MIT** | Free |
+| **Git** | **GPLv2** | Free (as a tool) |
+| **Docker Desktop** (optional) | **Docker Subscription Service Agreement** | ⚠️ **See note below** |
+
+### ⚠️ Docker Desktop commercial-use note (please verify)
+
+Docker Desktop is **free** for personal use, education, non-commercial open source, **or** small businesses
+(**fewer than 250 employees AND less than US $10,000,000 in annual revenue**).
+Organizations that exceed **either** threshold (250+ employees **or** $10M+ revenue) need a **paid
+subscription (Pro/Team/Business)** for commercial use.
+Verify the current terms here: <https://docs.docker.com/subscription/desktop-license/>
+
+> Docker Desktop is **optional**. If you only use a cloud project (menu 2→4), Docker isn't needed and this
+> condition doesn't apply to you.
+
+### Trademark & unofficial notice
+- **"Supabase" is a trademark of Supabase, Inc.** **"Docker" is a trademark of Docker, Inc.**
+- This kit is an **unofficial helper** and is **not** affiliated with, sponsored by, or endorsed by
+  Supabase, Inc. or Docker, Inc.
+- This kit **does not redistribute** those tools. Each tool is downloaded **from its official source**
+  onto your own machine, and each tool's own license, terms, and pricing apply.
