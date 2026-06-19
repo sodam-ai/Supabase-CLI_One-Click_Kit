@@ -1,0 +1,27 @@
+# ============================================================
+#  Supabase CLI One-Click Kit - Git attributes
+#  한글 .bat 깨짐 방지: 줄바꿈/인코딩 자동 변환을 막는다.
+#  (다른 PC에서 git clone 해도 원본 바이트 그대로 유지)
+# ============================================================
+
+# 한국어가 들어간 .bat 는 CP949 + CRLF 로 저장됨.
+# git 이 줄바꿈(LF)이나 인코딩을 건드리면 cmd 에서 한글이 깨지고
+# 실행 자체가 안 되므로, 절대 변환하지 않는다(-text).
+*.bat -text
+*.cmd -text
+
+# PowerShell 스크립트는 UTF-8 BOM + CRLF. 역시 변환 금지.
+*.ps1 -text
+
+# 문서/텍스트는 저장소에서 LF 로 정규화(크로스플랫폼 표준).
+*.md            text eol=lf
+LICENSE         text eol=lf
+NOTICE          text eol=lf
+.gitignore      text eol=lf
+.gitattributes  text eol=lf
+
+# 바이너리(변환·diff 금지).
+*.pdf binary
+*.png binary
+*.jpg binary
+*.ico binary

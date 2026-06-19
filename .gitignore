@@ -1,14 +1,31 @@
-# Python
-__pycache__/
-*.pyc
-*.pyo
+# ============================================================
+#  Supabase CLI One-Click Kit - Git ignore
+# ============================================================
 
-# Archives (release assets only)
-*.7z
-*.zip
-*.tar.gz
+# 로그 / 임시 파일
+*.log
+*_install.log
+*.tmp
 
-# OS
-.DS_Store
+# 백업
+*.bak
+*.bak_*
+_backup_*/
+
+# OS / 편집기 부산물
 Thumbs.db
 desktop.ini
+.DS_Store
+
+# AI 도구 메타데이터(키트 구성요소 아님)
+.omc/
+.plugin-config/
+.remember/
+.browser-pilot/
+.todos-report.md
+.pair-programming-session.md
+.complexity-log.md
+
+# 사용자가 만든 Supabase 프로젝트 산출물(키트에 포함하지 않음)
+supabase/.temp/
+supabase/.branches/
