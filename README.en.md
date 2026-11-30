@@ -159,20 +159,32 @@ For the curious — you never have to type these yourself.
 | 5 Start local dev | `supabase start` *(needs Docker)* |
 | Stop local dev | `supabase stop` |
 | Status | `supabase status` |
-| DB pull | `supabase db pull` |
-| **DB push (remote)** | `supabase db push` *(🔴 changes your REAL cloud DB — requires uppercase `YES`)* |
-| DB reset (local) | `supabase db reset` |
+| DB pull | `supabase db pull --remote` |
+| **DB push (remote)** | `supabase db push --remote` *(🔴 changes your REAL cloud DB — requires uppercase `YES`)* |
+| DB reset (local) | `supabase db reset` *(local only)* |
 | New migration | `supabase migration new <name>` |
 | Apply migrations | `supabase migration up` |
 | New function | `supabase functions new <name>` |
 | Deploy function | `supabase functions deploy <name>` |
 | Secrets list/set | `supabase secrets list` / `supabase secrets set` |
-| Generate types | `supabase gen types typescript` |
+| Generate types | `supabase gen types typescript` *(local)* / `... --remote=<project ID>` *(cloud)* |
 | Projects list | `supabase projects list` |
 | Version | `supabase --version` |
+| Update (item `4` in the Full feature menu) | `scoop update supabase` |
 | Full help | `supabase --help` |
 
 > All 41 features are selectable by number in menu `6` (Full feature menu).
+
+### ⚠️ What changed in Supabase CLI 3.x
+
+- **`db` and `storage` commands run against your LOCAL stack unless you name a target.** Add `--remote` to use the cloud
+  project. The kit adds it for the cloud items in the Full feature menu (DB pull/push/dump, migration list, storage,
+  statistics report). In **`41` custom command** you must add it yourself.
+- A new project gets `supabase/config.jsonc` instead of `supabase/config.toml`. The kit recognizes both.
+- According to the official guide, an old `config.toml` with an `[inbucket]` section makes start and DB commands fail.
+  Rename it to `[local_smtp]`.
+- The kit's menus target 3.x. If you are on 2.x, update with item `4` in the Full feature menu.
+- Full list of changes: <https://supabase.com/docs/guides/local-development/cli/migrating-to-v3>
 
 ---
 
@@ -191,9 +203,25 @@ downloaded files, refresh, and open the guide — all in one place.
 | `Cannot connect to the Docker daemon` | Docker not running | Start Docker Desktop (green), or use a cloud project (2→4) |
 | `Cannot find project ref` / not linked | Project not linked | Link first via menu `4` |
 | `network` / `timeout` / `dial tcp` | Internet/firewall issue | Check internet; on a corporate network retry later; temporarily disable AV/firewall |
+| Update says "Version did not change" | Already latest, or the update failed | Read the Scoop messages above; see "If update does not work" below |
+| "Scoop cannot find a Supabase install" | Scoop points to a different folder, or Supabase was not installed via Scoop | Check `scoop list`, then see "If update does not work" |
 
 > When stuck, **closing the window and re-running `시작하기.bat`** fixes half of all problems.
 > Tip: select and copy the error text so you can show it exactly when asking for help.
+
+### If update does not work
+
+1. **You see `Your local changes to the following files would be overwritten by merge`** — a Scoop bucket (app list)
+   folder has modified files, so new lists cannot be downloaded. Scoop may then report an old version as "latest".
+   Run these two lines in a terminal, then update again. (`stash` keeps the changes instead of deleting them.
+   If the message refers to a bucket other than `main`, use that name.)
+   ```
+   git -C "%USERPROFILE%\scoop\buckets\main" stash
+   scoop update
+   ```
+2. **`scoop list` does not show supabase** — check that `root_path` in `%USERPROFILE%\.config\scoop\config.json`
+   points to your real Scoop folder (usually `%USERPROFILE%\scoop`). Copy the file before editing it.
+3. **Another window is running Supabase** — close it and retry.
 
 ---
 
@@ -202,6 +230,8 @@ downloaded files, refresh, and open the guide — all in one place.
 - Press menu **`8`** (Uninstall) to cleanly remove only Supabase (no admin rights).
 - **Removed**: Supabase CLI, and (if you choose) its config folder.
 - **Kept**: Git, Docker, and your own project files — don't worry.
+- ⚠️ **Local database data IS deleted.** Uninstall runs `supabase stop --no-backup`, so **back up first** if you need
+  data stored by local development (Docker). Your cloud (remote) database is not touched.
 
 ---
 

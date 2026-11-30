@@ -126,6 +126,7 @@ To use your cloud project, you first need a **free Supabase account**.
 | `Cannot find project ref` (similar) | Project not linked | Link first via menu `4` |
 | `network` / `timeout` / `dial tcp` | Internet/firewall issue | Check internet; retry later on corporate networks; temporarily disable AV/firewall |
 | Download seems stuck | Fetching a big file | Wait 1–2 min; if still stuck, close and retry |
+| Update says "Version did not change" | Already latest, or the update failed | See "If update does not work" in `README.en.md` |
 
 > When stuck, **closing the window and re-running `시작하기.bat`** fixes half of all problems.
 > Tip: select and copy the error text so you can show it exactly when asking for help.
@@ -137,6 +138,8 @@ To use your cloud project, you first need a **free Supabase account**.
 - Press menu `8` to cleanly remove only Supabase (no admin rights).
 - **Removed**: Supabase CLI, config folder (if you choose).
 - **Kept**: Git, Docker, your own project files — don't worry.
+- ⚠️ **Local database data is deleted.** Back up first if you need data stored by local development (Docker).
+  Your cloud (remote) database stays as it is.
 
 ---
 
@@ -170,6 +173,8 @@ You don't need these at first. Look here only when a word in the advanced menu (
 
 ## 8. Safety rules to remember
 
+- 🟠 In **custom command (`41`)**, `db` and `storage` commands run on **your own computer** by default.
+  Add `--remote` to run them on the cloud project.
 - 🔴 **Irreversible actions** (push to cloud DB, reset data, delete functions) are **deliberately kept out**
   of the Korean start menu. They appear only in the advanced (`6` full feature) menu and ask again before running.
 - 💰 **`DB Push` changes your REAL cloud database.** This version now **requires uppercase `YES`** to proceed,
