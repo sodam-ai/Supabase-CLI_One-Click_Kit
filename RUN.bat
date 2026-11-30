@@ -510,7 +510,7 @@ set "CONFIRM="
 set /p CONFIRM=Continue? 계속할까요? (Y=예 / N=아니오):
 if /i "!CONFIRM!" NEQ "Y" goto :MAIN_MENU
 echo.
-echo   [!] This applies to your REAL ONLINE (remote) database and CANNOT be undone.
+echo   [주의] This applies to your REAL ONLINE (remote) database and CANNOT be undone.
 set "CONFIRM_PUSH="
 set /p CONFIRM_PUSH=Type YES in CAPITAL letters to proceed (or anything else to cancel): 
 if not "!CONFIRM_PUSH!"=="YES" goto :MAIN_MENU

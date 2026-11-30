@@ -160,20 +160,31 @@ Windows에서 **Supabase CLI**를 가장 쉽게 **설치 · 실행 · 사용 · 
 | 5 로컬 개발 시작 | `supabase start` *(Docker 필요)* |
 | 로컬 개발 중지 | `supabase stop` |
 | 상태 확인 | `supabase status` |
-| DB 가져오기 | `supabase db pull` |
-| **DB 반영(원격)** | `supabase db push` *(🔴 인터넷 진짜 DB 변경 — 대문자 `YES` 확인)* |
-| DB 초기화(로컬) | `supabase db reset` |
+| DB 가져오기 | `supabase db pull --remote` |
+| **DB 반영(원격)** | `supabase db push --remote` *(🔴 인터넷 진짜 DB 변경 — 대문자 `YES` 확인)* |
+| DB 초기화(로컬) | `supabase db reset` *(로컬만)* |
 | 마이그레이션 새로 | `supabase migration new <이름>` |
 | 마이그레이션 적용 | `supabase migration up` |
 | 함수 새로 만들기 | `supabase functions new <이름>` |
 | 함수 배포 | `supabase functions deploy <이름>` |
 | 시크릿 보기/설정 | `supabase secrets list` / `supabase secrets set` |
-| 타입 생성 | `supabase gen types typescript` |
+| 타입 생성 | `supabase gen types typescript` *(로컬)* / `... --remote=<프로젝트ID>` *(온라인)* |
 | 프로젝트 목록 | `supabase projects list` |
 | 버전 확인 | `supabase --version` |
+| 업데이트(전체 기능 안 `4`) | `scoop update supabase` |
 | 전체 도움말 | `supabase --help` |
 
 > 전체 41가지 기능은 메뉴 `6`(전체 기능 메뉴)에서 번호로 고를 수 있습니다.
+
+### ⚠️ Supabase CLI 3.x 에서 달라진 점
+
+- **`db`·`storage` 명령은 대상을 적지 않으면 내 컴퓨터(로컬)에 실행됩니다.** 인터넷 DB에 실행하려면 `--remote` 를 붙입니다.
+  전체 기능 메뉴의 온라인 작업(DB 가져오기·반영·내보내기, 마이그레이션 목록, 저장소, 통계 보고서)은 키트가 자동으로 붙입니다.
+  **`41` 직접 명령 입력**에서는 직접 붙여야 합니다.
+- 새 프로젝트를 만들면 `supabase/config.toml` 대신 `supabase/config.jsonc` 가 생깁니다. 키트는 둘 다 인식합니다.
+- 공식 안내에 따르면, 예전 `config.toml` 에 `[inbucket]` 항목이 있으면 시작·DB 명령이 실패합니다. 이름을 `[local_smtp]` 로 바꾸세요.
+- 이 키트의 메뉴는 3.x 기준입니다. 2.x 를 쓰고 있다면 전체 기능 메뉴의 `4`(업데이트)로 올리세요.
+- 전체 변경 내용: <https://supabase.com/docs/guides/local-development/cli/migrating-to-v3>
 
 ---
 
@@ -192,9 +203,25 @@ Windows에서 **Supabase CLI**를 가장 쉽게 **설치 · 실행 · 사용 · 
 | `Cannot connect to the Docker daemon` | Docker가 안 켜짐 | Docker Desktop 실행(초록불) 후 다시, 또는 인터넷 프로젝트(2→4) 사용 |
 | `Cannot find project ref` / not linked | 프로젝트 미연결 | 메뉴 `4`로 연결 먼저 |
 | `network` / `timeout` / `dial tcp` | 인터넷·방화벽 문제 | 인터넷 확인, 회사망이면 잠시 후 재시도, 백신/방화벽 일시 해제 |
+| 업데이트에서 "버전이 바뀌지 않았습니다" | 이미 최신이거나 업데이트 실패 | 위에 나온 Scoop 메시지 확인. 아래 "업데이트가 안 될 때" 참고 |
+| "Scoop 이 Supabase 설치를 찾지 못해" | Scoop 설정의 설치 폴더가 실제와 다르거나, Scoop으로 설치하지 않음 | `scoop list` 확인 후 아래 "업데이트가 안 될 때" 참고 |
 
 > 막히면 **창을 닫고 `시작하기.bat`를 다시 더블클릭**하는 것만으로 절반은 해결됩니다.
 > 오류 글자는 **마우스로 긁어 복사**해 두면 도움받을 때 그대로 보여줄 수 있습니다.
+
+### 업데이트가 안 될 때
+
+1. **`Your local changes to the following files would be overwritten by merge` 가 보임** — Scoop의 앱 목록 폴더에
+   수정된 파일이 있어 새 목록을 받지 못하는 상태입니다. 이때 Scoop은 옛 버전을 "최신"이라고 답할 수 있습니다.
+   명령 창에서 아래 두 줄을 차례로 실행한 뒤 다시 업데이트하세요. (`stash` 는 수정 내용을 지우지 않고 보관합니다.
+   메시지에 나온 폴더가 `main` 이 아니면 그 이름으로 바꾸세요.)
+   ```
+   git -C "%USERPROFILE%\scoop\buckets\main" stash
+   scoop update
+   ```
+2. **`scoop list` 에 supabase 가 안 보임** — `%USERPROFILE%\.config\scoop\config.json` 파일의 `root_path` 가 실제
+   Scoop 폴더(보통 `%USERPROFILE%\scoop`)를 가리키는지 확인하세요. 고치기 전에 파일을 복사해 두세요.
+3. **Supabase를 실행 중인 다른 창이 있음** — 모두 닫고 다시 시도하세요.
 
 ---
 
@@ -203,6 +230,8 @@ Windows에서 **Supabase CLI**를 가장 쉽게 **설치 · 실행 · 사용 · 
 - 메뉴 **`8`**(제거)를 누르면 Supabase만 깨끗하게 지웁니다. (관리자 권한 없이)
 - **지워지는 것**: Supabase CLI, (원하면) 설정 폴더
 - **안 지워지는 것**: Git, Docker, 내가 만든 프로젝트 파일 — 안심하세요.
+- ⚠️ **로컬 DB 데이터는 지워집니다.** 제거할 때 `supabase stop --no-backup` 을 실행하므로, 로컬 개발(Docker)에
+  저장한 데이터가 필요하면 **먼저 백업하세요.** 인터넷(원격) DB는 건드리지 않습니다.
 
 ---
 

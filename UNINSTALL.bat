@@ -69,7 +69,7 @@ if %ERRORLEVEL% EQU 0 (
     call scoop uninstall supabase 2>nul
     echo   Supabase CLI removed. Supabase 제거됨. [OK]
     echo.
-    echo   Removing Supabase Scoop bucket... (저장소 제거 중)
+    echo   Removing Supabase Scoop bucket... ^(저장소 제거 중^)
     call scoop bucket rm supabase 2>nul
     echo   Bucket removed. 저장소 제거됨. [OK]
 ) else (
@@ -104,7 +104,7 @@ echo [Step 4/5] Checking npm-based installs... (npm 설치 확인 중)
 where npm >nul 2>&1
 if %ERRORLEVEL% EQU 0 (
     for /f "tokens=*" %%i in ('npm list -g supabase 2^>nul ^| findstr supabase') do (
-        echo   Found npm global install. Removing... (npm 전역 설치 발견, 제거 중)
+        echo   Found npm global install. Removing... ^(npm 전역 설치 발견, 제거 중^)
         call npm uninstall -g supabase 2>nul
         echo   npm supabase removed. npm 제거됨. [OK]
     )
@@ -149,7 +149,7 @@ if %ERRORLEVEL% EQU 0 (
     echo.
     echo   [WARNING] 'supabase' still found in PATH.
     echo   [경고] 'supabase' 가 아직 PATH 에 남아 있습니다.
-    echo   Restart your terminal or check manually. (창을 새로 열거나 직접 확인하세요)
+    echo   Restart your terminal or check manually. ^(창을 새로 열거나 직접 확인하세요^)
 ) else (
     echo.
     echo   Supabase CLI removed successfully. 제거 완료. [OK]
@@ -157,7 +157,7 @@ if %ERRORLEVEL% EQU 0 (
 echo.
 
 echo ============================================
-echo   UNINSTALL COMPLETE!  제거 완료!
+echo   UNINSTALL COMPLETE.  제거 완료.
 echo ============================================
 echo.
 echo   Removed (지운 것):
