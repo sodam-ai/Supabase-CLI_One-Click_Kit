@@ -59,7 +59,7 @@ set /p CONFIRM=Install Scoop now? 지금 스쿱을 설치할까요? (Y=예 / N=아니오):
 if /i "!CONFIRM!" NEQ "Y" (
     echo.
     echo   Cancelled. 취소했습니다. Scoop is needed to install Supabase CLI.
-    echo   Install manually (직접 설치): https://scoop.sh
+    echo   Install manually ^(직접 설치^): https://scoop.sh
     pause
     exit /b 1
 )
@@ -99,7 +99,7 @@ if %ERRORLEVEL% EQU 0 goto :GIT_READY
 echo   Git not found. Installing via Scoop... (Git 이 없어 스쿱으로 설치합니다)
 call scoop install git
 if !ERRORLEVEL! NEQ 0 (
-    echo   [ERROR] Git install failed. (Git 설치 실패)
+    echo   [ERROR] Git install failed. ^(Git 설치 실패^)
     pause
     exit /b 1
 )
@@ -124,8 +124,8 @@ echo [Step 5/5] Installing Supabase CLI... (Supabase CLI 설치 중)
 call scoop install supabase
 if %ERRORLEVEL% NEQ 0 (
     echo.
-    echo   [ERROR] Supabase CLI install failed. (설치 실패)
-    echo   Try (다시 시도): scoop update ^&^& scoop install supabase
+    echo   [ERROR] Supabase CLI install failed. ^(설치 실패^)
+    echo   Try ^(다시 시도^): scoop update ^&^& scoop install supabase
     pause
     exit /b 1
 )
@@ -142,7 +142,7 @@ if %ERRORLEVEL% NEQ 0 goto :VERIFY_FAIL
 call supabase --version
 echo.
 echo ============================================
-echo   INSTALL COMPLETE!  설치 성공!
+echo   INSTALL COMPLETE.  설치 성공.
 echo ============================================
 echo.
 echo   다음 순서로 쓰세요:
