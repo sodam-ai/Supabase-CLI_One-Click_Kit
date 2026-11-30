@@ -88,6 +88,7 @@ echo ============================================
 echo   Version (버전): !SUPA_VER!
 echo   Folder  (폴더): %SCRIPT_DIR%
 echo ============================================
+if "!SUPA_VER:~0,2!"=="2." echo   [안내] 이 메뉴는 3.x 기준입니다. 2.x 에서는 온라인 DB 메뉴가 안 될 수 있으니 4번으로 업데이트하세요.
 echo.
 echo   --- 계정 (Account) ---
 echo    1. 로그인 (Login)
@@ -287,17 +288,47 @@ echo   Update Supabase CLI (업데이트)
 echo ============================================
 echo.
 echo   Current version (현재 버전):
-call supabase --version
+set "OLD_VER=unknown"
+for /f "tokens=*" %%v in ('supabase --version 2^>nul') do set "OLD_VER=%%v"
+echo   !OLD_VER!
 echo.
+REM === Scoop returns exit code 0 even on errors, so check the real file and version ===
+set "SCOOP_OK=0"
+for /f "delims=" %%p in ('scoop prefix supabase 2^>nul') do if exist "%%p\supabase.exe" set "SCOOP_OK=1"
+if "!SCOOP_OK!"=="0" goto :F_UPDATE_NOSCOOP
 echo   Updating via Scoop... (스쿱으로 업데이트 중)
 call scoop update supabase
 echo.
+set "NEW_VER=unknown"
+for /f "tokens=*" %%v in ('supabase --version 2^>nul') do set "NEW_VER=%%v"
 echo   New version (새 버전):
-call supabase --version
+echo   !NEW_VER!
 echo.
+if "!NEW_VER!"=="unknown" goto :F_UPDATE_SAME
+if "!NEW_VER!"=="!OLD_VER!" goto :F_UPDATE_SAME
 REM === Refresh cached version ===
-for /f "tokens=*" %%v in ('supabase --version 2^>nul') do set "SUPA_VER=%%v"
-echo   Update done! 업데이트 완료! [OK]
+set "SUPA_VER=!NEW_VER!"
+echo   Update done. 업데이트 완료. [OK]
+goto :F_UPDATE_END
+
+:F_UPDATE_SAME
+echo   [확인 필요] 버전이 바뀌지 않았습니다. (Version did not change)
+echo   이미 최신 버전이거나, 업데이트에 실패한 것입니다.
+echo   위에 표시된 Scoop 메시지를 확인하세요.
+echo   Supabase 를 실행 중인 다른 창이 있으면 닫고 다시 시도하세요.
+goto :F_UPDATE_END
+
+:F_UPDATE_NOSCOOP
+echo   [오류] Scoop 이 Supabase 설치를 찾지 못해 업데이트할 수 없습니다.
+echo   [ERROR] Scoop cannot find a Supabase install, so it cannot update.
+echo.
+echo   확인할 것 (Check):
+echo     1. 명령 창에서 scoop list 를 입력해 supabase 가 보이는지 확인
+echo     2. 안 보이면 아래 파일의 root_path 값이 실제 Scoop 폴더인지 확인
+echo        %USERPROFILE%\.config\scoop\config.json
+echo     3. Scoop 으로 설치한 적이 없다면 INSTALL.bat 으로 설치
+
+:F_UPDATE_END
 echo.
 pause
 goto :MAIN_MENU
@@ -352,7 +383,7 @@ echo.
 set "PROJECT_ID="
 set /p PROJECT_ID=Enter Project ID (프로젝트 ID 입력):
 if "!PROJECT_ID!"=="" (
-    echo   [ERROR] Project ID cannot be empty. (ID 가 비어 있습니다)
+    echo   [ERROR] Project ID cannot be empty. ^(ID 가 비어 있습니다^)
     pause
     goto :MAIN_MENU
 )
@@ -459,7 +490,7 @@ echo   Downloads schema changes from remote database
 echo   and saves them as a new migration file.
 echo   원격 DB 의 변경점을 받아 새 마이그레이션 파일로 저장합니다.
 echo.
-call supabase db pull
+call supabase db pull --remote
 echo.
 pause
 goto :MAIN_MENU
@@ -484,7 +515,7 @@ set "CONFIRM_PUSH="
 set /p CONFIRM_PUSH=Type YES in CAPITAL letters to proceed (or anything else to cancel): 
 if not "!CONFIRM_PUSH!"=="YES" goto :MAIN_MENU
 echo.
-call supabase db push
+call supabase db push --remote
 echo.
 pause
 goto :MAIN_MENU
@@ -551,11 +582,11 @@ set "DUMPCHOICE="
 set /p DUMPCHOICE=Pick / 선택 (0-2):
 if "!DUMPCHOICE!"=="0" goto :MAIN_MENU
 if "!DUMPCHOICE!"=="2" goto :F_DB_DUMP_DATA
-call supabase db dump
+call supabase db dump --remote
 goto :F_DB_DUMP_DONE
 
 :F_DB_DUMP_DATA
-call supabase db dump --data-only
+call supabase db dump --data-only --remote
 
 :F_DB_DUMP_DONE
 echo.
@@ -588,7 +619,7 @@ echo.
 set "MIGNAME="
 set /p MIGNAME=Enter migration name / 이름 입력 (e.g. add_users_table):
 if "!MIGNAME!"=="" (
-    echo   [ERROR] Name cannot be empty. (이름이 비어 있습니다)
+    echo   [ERROR] Name cannot be empty. ^(이름이 비어 있습니다^)
     pause
     goto :MAIN_MENU
 )
@@ -605,7 +636,7 @@ echo ============================================
 echo   List All Migrations (마이그레이션 목록)
 echo ============================================
 echo.
-call supabase migration list
+call supabase migration list --remote
 echo.
 pause
 goto :MAIN_MENU
@@ -651,7 +682,7 @@ echo.
 set "FUNCNAME="
 set /p FUNCNAME=Enter function name / 함수 이름 입력:
 if "!FUNCNAME!"=="" (
-    echo   [ERROR] Name cannot be empty. (이름이 비어 있습니다)
+    echo   [ERROR] Name cannot be empty. ^(이름이 비어 있습니다^)
     pause
     goto :MAIN_MENU
 )
@@ -699,7 +730,7 @@ goto :F_FUNC_DEPLOY_DONE
 set "DEPNAME="
 set /p DEPNAME=Enter function name / 함수 이름 입력:
 if "!DEPNAME!"=="" (
-    echo   [ERROR] Name cannot be empty. (이름이 비어 있습니다)
+    echo   [ERROR] Name cannot be empty. ^(이름이 비어 있습니다^)
     pause
     goto :MAIN_MENU
 )
@@ -732,7 +763,7 @@ echo.
 set "DELFUNC="
 set /p DELFUNC=Enter function name to delete / 삭제할 함수 이름:
 if "!DELFUNC!"=="" (
-    echo   [ERROR] Name cannot be empty. (이름이 비어 있습니다)
+    echo   [ERROR] Name cannot be empty. ^(이름이 비어 있습니다^)
     pause
     goto :MAIN_MENU
 )
@@ -788,12 +819,12 @@ echo.
 set "PROJID="
 set /p PROJID=Enter Project ID (프로젝트 ID 입력):
 if "!PROJID!"=="" (
-    echo   [ERROR] Project ID cannot be empty. (ID 가 비어 있습니다)
+    echo   [ERROR] Project ID cannot be empty. ^(ID 가 비어 있습니다^)
     pause
     goto :MAIN_MENU
 )
 echo.
-call supabase projects api-keys --project-ref !PROJID!
+call supabase projects api-keys --remote=!PROJID!
 echo.
 pause
 goto :MAIN_MENU
@@ -826,7 +857,7 @@ echo.
 set "SECPAIR="
 set /p SECPAIR=Enter NAME=VALUE (이름=값 입력):
 if "!SECPAIR!"=="" (
-    echo   [ERROR] Cannot be empty. (비어 있습니다)
+    echo   [ERROR] Cannot be empty. ^(비어 있습니다^)
     pause
     goto :MAIN_MENU
 )
@@ -846,7 +877,7 @@ echo.
 set "SECNAME="
 set /p SECNAME=Enter secret name to remove / 삭제할 이름:
 if "!SECNAME!"=="" (
-    echo   [ERROR] Cannot be empty. (비어 있습니다)
+    echo   [ERROR] Cannot be empty. ^(비어 있습니다^)
     pause
     goto :MAIN_MENU
 )
@@ -875,18 +906,18 @@ set "GENCHOICE="
 set /p GENCHOICE=Pick / 선택 (0-2):
 if "!GENCHOICE!"=="0" goto :MAIN_MENU
 if "!GENCHOICE!"=="2" goto :F_GEN_TYPES_REMOTE
-call supabase gen types typescript --local
+call supabase gen types typescript
 goto :F_GEN_TYPES_DONE
 
 :F_GEN_TYPES_REMOTE
 set "GENID="
 set /p GENID=Enter Project ID (프로젝트 ID 입력):
 if "!GENID!"=="" (
-    echo   [ERROR] Project ID cannot be empty. (ID 가 비어 있습니다)
+    echo   [ERROR] Project ID cannot be empty. ^(ID 가 비어 있습니다^)
     pause
     goto :MAIN_MENU
 )
-call supabase gen types typescript --project-id !GENID!
+call supabase gen types typescript --remote=!GENID!
 
 :F_GEN_TYPES_DONE
 echo.
@@ -909,12 +940,12 @@ echo.
 set "LSPATH="
 set /p LSPATH=Enter path / 경로 입력 (e.g. ss:///my-bucket):
 if "!LSPATH!"=="" (
-    echo   [ERROR] Path cannot be empty. (경로가 비어 있습니다)
+    echo   [ERROR] Path cannot be empty. ^(경로가 비어 있습니다^)
     pause
     goto :MAIN_MENU
 )
 echo.
-call supabase storage ls !LSPATH!
+call supabase storage ls !LSPATH! --remote --experimental
 echo.
 pause
 goto :MAIN_MENU
@@ -929,19 +960,19 @@ echo.
 set "SRCFILE="
 set /p SRCFILE=Enter local file path / 올릴 파일 경로:
 if "!SRCFILE!"=="" (
-    echo   [ERROR] Cannot be empty. (비어 있습니다)
+    echo   [ERROR] Cannot be empty. ^(비어 있습니다^)
     pause
     goto :MAIN_MENU
 )
 set "DESTPATH="
 set /p DESTPATH=Enter storage path (저장 위치, e.g. ss:///bucket/file.txt):
 if "!DESTPATH!"=="" (
-    echo   [ERROR] Cannot be empty. (비어 있습니다)
+    echo   [ERROR] Cannot be empty. ^(비어 있습니다^)
     pause
     goto :MAIN_MENU
 )
 echo.
-call supabase storage cp "!SRCFILE!" "!DESTPATH!"
+call supabase storage cp "!SRCFILE!" "!DESTPATH!" --remote --experimental
 echo.
 pause
 goto :MAIN_MENU
@@ -956,19 +987,19 @@ echo.
 set "REMOTEFILE="
 set /p REMOTEFILE=Enter storage path (받을 위치, e.g. ss:///bucket/file.txt):
 if "!REMOTEFILE!"=="" (
-    echo   [ERROR] Cannot be empty. (비어 있습니다)
+    echo   [ERROR] Cannot be empty. ^(비어 있습니다^)
     pause
     goto :MAIN_MENU
 )
 set "LOCALFILE="
 set /p LOCALFILE=Enter local save path / 저장할 로컬 경로:
 if "!LOCALFILE!"=="" (
-    echo   [ERROR] Cannot be empty. (비어 있습니다)
+    echo   [ERROR] Cannot be empty. ^(비어 있습니다^)
     pause
     goto :MAIN_MENU
 )
 echo.
-call supabase storage cp "!REMOTEFILE!" "!LOCALFILE!"
+call supabase storage cp "!REMOTEFILE!" "!LOCALFILE!" --remote --experimental
 echo.
 pause
 goto :MAIN_MENU
@@ -990,7 +1021,7 @@ echo   Includes: cache hit rate, index usage, table sizes,
 echo   bloat, vacuum stats, and more.
 echo   (캐시 적중률, 인덱스 사용, 테이블 크기 등 포함)
 echo.
-call supabase inspect db report
+call supabase inspect report --remote
 echo.
 pause
 goto :MAIN_MENU
@@ -1049,7 +1080,7 @@ goto :F_DOM_DONE
 set "DOMNAME="
 set /p DOMNAME=Enter custom domain / 도메인 입력:
 if "!DOMNAME!"=="" (
-    echo   [ERROR] Cannot be empty. (비어 있습니다)
+    echo   [ERROR] Cannot be empty. ^(비어 있습니다^)
     pause
     goto :MAIN_MENU
 )
@@ -1089,6 +1120,7 @@ echo ============================================
 echo.
 echo   Type any supabase command arguments.
 echo   supabase 뒤에 올 명령을 직접 입력합니다.
+echo   [3.x] db, storage 명령은 기본이 로컬입니다. 온라인에 실행하려면 --remote 를 붙이세요.
 echo   Example (예): db diff -f my_change
 echo   Example (예): functions serve --no-verify-jwt
 echo   Example (예): inspect db bloat
@@ -1096,7 +1128,7 @@ echo.
 set "CUSTOMCMD="
 set /p CUSTOMCMD=supabase
 if "!CUSTOMCMD!"=="" (
-    echo   [ERROR] Command cannot be empty. (명령이 비어 있습니다)
+    echo   [ERROR] Command cannot be empty. ^(명령이 비어 있습니다^)
     pause
     goto :MAIN_MENU
 )

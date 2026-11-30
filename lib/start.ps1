@@ -47,7 +47,11 @@ function Test-Docker {
     try { docker info *> $null; return ($LASTEXITCODE -eq 0) } catch { return $false }
 }
 function Test-ProjectHere {
-    return (Test-Path (Join-Path $Root 'supabase\config.toml'))
+    # CLI 3.x 는 config.jsonc, 이전 버전은 config.toml 을 만듭니다.
+    foreach ($f in 'config.jsonc', 'config.json', 'config.toml') {
+        if (Test-Path (Join-Path $Root "supabase\$f")) { return $true }
+    }
+    return $false
 }
 
 function Wait-Enter {
