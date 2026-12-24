@@ -41,19 +41,27 @@ the official source before commercial use.
   Free for: personal use, education, non-commercial open source, OR a small
   business that has BOTH fewer than 250 employees AND less than US $10,000,000
   in annual revenue. Organizations exceeding EITHER threshold (250+ employees
-  OR $10M+ annual revenue) require a PAID subscription (Pro/Team/Business) for
-  commercial use.
+  OR $10M+ annual revenue), and government entities, require a PAID
+  subscription.
   Terms: https://docs.docker.com/subscription/desktop-license/
   https://www.docker.com
+
+- Node.js (OPTIONAL - only for the manual "npx supabase" fallback)
+  License: MIT-style, with separate licenses for bundled components
+  https://github.com/nodejs/node/blob/main/LICENSE
+
+- Microsoft Edge / Google Chrome (used only if already installed, to show the
+  dashboard window; not installed or redistributed by this kit)
+  Each is governed by its vendor's own terms of use.
 
 ------------------------------------------------------------------------
 COMMERCIAL USE SUMMARY
 ------------------------------------------------------------------------
 - This kit (Apache-2.0), Supabase CLI (MIT), Scoop (Unlicense/MIT), and Git
   (GPL-2.0) may be used commercially as tools.
-- Docker Desktop is OPTIONAL and is the ONLY component with commercial-use
-  restrictions (see above). If you only use a remote/cloud Supabase project
-  (kit menu 2 -> 4), Docker is not required and its terms do not apply to you.
+- Docker Desktop is OPTIONAL. It has conditions that depend on the size and
+  type of your organization (see above). If you only use a remote/cloud
+  Supabase project, Docker is not required and its terms do not apply to you.
 - Your use of the Supabase service itself is subject to Supabase's terms and
   pricing (including free-tier limits).
 
