@@ -53,12 +53,12 @@ Assert (-not ($r.calls -match '^launch') -and (Has $r 'scoop install supabase'))
 
 # --- classic behaves like v1.1.0
 function Compare-Classic($bat, $stdin, $name) {
-    $old = New-KitSandbox 'kit' 'origin/main'; $new = New-KitSandbox
+    $old = New-KitSandbox 'kit' 'v1.1.0'; $new = New-KitSandbox
     $a = Invoke-Bat2 $old $bat '' @{} $stdin
     $b = Invoke-Bat2 $new $bat '--classic' @{} $stdin
     Assert (-not $a.timedOut -and -not $b.timedOut) "$name finishes"
     Assert ((@($a.calls) -join '|') -eq (@($b.calls) -join '|')) "$name same commands: [$($a.calls -join '|')] vs [$($b.calls -join '|')]"
-    # one intentional addition since origin/main: the uninstall list now names the local DB data
+    # one intentional addition since v1.1.0: the uninstall list now names the local DB data
     $now = [regex]::Replace($b.out, '(?m)^.*- Local DB data of the project in this folder.*\r?\n', '')
     Assert ($a.out.Replace($old.base, '<b>') -eq $now.Replace($new.base, '<b>')) "$name same screen"
 }
