@@ -12,6 +12,13 @@ You don't need to know any commands — **just pick a number in the Korean-first
 
 ---
 
+> 🪟 **Double-clicking now opens a dashboard window:** `시작하기.bat` (home) · `INSTALL.bat` (install) ·
+> `RUN.bat` (all features) · `UNINSTALL.bat` (uninstall). The window text is Korean.
+> Install, new project, link, local start/stop and uninstall run in the window; login and the other
+> features open the classic console at that menu number. Without Edge or Chrome, or if the window cannot
+> open, you get the classic console. To use it directly, run `RUN.bat --classic`.
+> The screens and steps below describe the **classic console**.
+
 ## Table of Contents
 
 1. [Prerequisites](#1-prerequisites)

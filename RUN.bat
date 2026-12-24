@@ -1,6 +1,24 @@
 @echo off
 chcp 949 >nul
+if /i "%~1"=="--menu" goto :KIT_CLASSIC_RUN
+if /i "%~1"=="--classic" goto :KIT_CLASSIC_RUN
+if defined KIT_CLASSIC goto :KIT_CLASSIC_RUN
+if defined KIT_FROM_START goto :KIT_CLASSIC_RUN
+if not exist "%~dp0lib\dash_launch.ps1" goto :KIT_CLASSIC_RUN
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0lib\dash_launch.ps1" -Screen all
+if not errorlevel 1 exit /b 0
+:KIT_CLASSIC_RUN
+set "KIT_CLASSIC=1"
+set "KIT_JUMP="
+if /i "%~1"=="--menu" set "KIT_JUMP=%~2"
 setlocal EnableDelayedExpansion
+REM 대시보드 창에서 연 검은 창: --one 이면 그 작업만 하고 끝납니다.
+set "KIT_ONE="
+set "KIT_CONFIRMED="
+set "KIT_REF="
+if /i "%~3"=="--one" set "KIT_ONE=1"
+if /i "%~4"=="--confirmed" set "KIT_CONFIRMED=1"
+if /i "%~4"=="--ref" set "KIT_REF=%~5"
 title Supabase CLI - Command Center (기능 메뉴)
 
 REM ============================================
@@ -61,7 +79,7 @@ echo   아직 'supabase' 를 찾지 못했습니다.
 echo   이 창을 닫고 '시작하기.bat' 를 다시 더블클릭해 주세요.
 echo   설치 직후에는 새 창에서 인식되는 경우가 많습니다.
 echo.
-pause
+if not defined KIT_ONE pause
 exit /b 1
 
 :OPEN_START
@@ -80,13 +98,19 @@ set "SUPA_VER=unknown"
 for /f "tokens=*" %%v in ('supabase --version 2^>nul') do set "SUPA_VER=%%v"
 
 :MAIN_MENU
+if defined KIT_ONE if not defined KIT_JUMP goto :KIT_ONE_DONE
+if not defined KIT_JUMP goto :KIT_SHOW_MENU
+set "CHOICE=!KIT_JUMP!"
+set "KIT_JUMP="
+goto :DISPATCH
+:KIT_SHOW_MENU
 cls
 echo.
 echo ============================================
 echo   Supabase CLI - Command Center (기능 메뉴)
 echo ============================================
 echo   Version (버전): !SUPA_VER!
-echo   Folder  (폴더): %SCRIPT_DIR%
+echo   Folder  (폴더): !SCRIPT_DIR!
 echo ============================================
 if "!SUPA_VER:~0,2!"=="2." echo   [안내] 이 메뉴는 3.x 기준입니다. 2.x 에서는 온라인 DB 메뉴가 안 될 수 있으니 4번으로 업데이트하세요.
 echo.
@@ -166,6 +190,7 @@ echo   ( [주의] 표시 = 되돌릴 수 없는 위험 작업 / irreversible )
 set "CHOICE="
 set /p CHOICE=Pick a number / 번호 입력 (0-41):
 
+:DISPATCH
 if "!CHOICE!"=="0" goto :EXIT_APP
 if "!CHOICE!"=="1" goto :F_LOGIN
 if "!CHOICE!"=="2" goto :F_LOGOUT
@@ -212,7 +237,7 @@ if "!CHOICE!"=="41" goto :F_CUSTOM
 echo.
 echo   [ERROR] Invalid choice. Please pick 0-41.
 echo   [오류] 잘못된 입력입니다. 0-41 사이 번호를 입력하세요.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 REM ============================================
@@ -233,7 +258,7 @@ echo   https://supabase.com/dashboard/account/tokens
 echo.
 call supabase login
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 :F_LOGOUT
@@ -244,7 +269,8 @@ echo   Logout from Supabase (로그아웃)
 echo ============================================
 echo.
 set "CONFIRM="
-set /p CONFIRM=Are you sure you want to logout? 로그아웃 할까요? (Y=예 / N=아니오):
+if defined KIT_ONE set "CONFIRM=Y"
+if not defined KIT_ONE set /p CONFIRM=Are you sure you want to logout? 로그아웃 할까요? (Y=예 / N=아니오):
 if /i "!CONFIRM!" NEQ "Y" goto :MAIN_MENU
 echo.
 call supabase logout --yes 2>nul
@@ -261,7 +287,7 @@ echo.
 echo   You are now logged out. 로그아웃되었습니다.
 echo   Pick 'Login' to sign back in. (다시 들어오려면 로그인을 누르세요)
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 REM ============================================
@@ -277,7 +303,7 @@ echo ============================================
 echo.
 call supabase --version
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 :F_UPDATE
@@ -330,7 +356,7 @@ echo     3. Scoop 으로 설치한 적이 없다면 INSTALL.bat 으로 설치
 
 :F_UPDATE_END
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 :F_SERVICES
@@ -342,7 +368,7 @@ echo ============================================
 echo.
 call supabase services
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 REM ============================================
@@ -358,7 +384,7 @@ echo ============================================
 echo.
 echo   Creates a 'supabase' folder here with config files.
 echo   이 폴더에 supabase 폴더와 설정 파일을 만듭니다.
-echo   Current folder (현재 폴더): %SCRIPT_DIR%
+echo   Current folder (현재 폴더): !SCRIPT_DIR!
 echo.
 set "CONFIRM="
 set /p CONFIRM=Continue? 계속할까요? (Y=예 / N=아니오):
@@ -366,7 +392,7 @@ if /i "!CONFIRM!" NEQ "Y" goto :MAIN_MENU
 echo.
 call supabase init
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 :F_LINK
@@ -381,16 +407,17 @@ echo   프로젝트 ID(Reference ID)가 필요합니다.
 echo   Find it (찾는 곳): Dashboard ^> Settings ^> General
 echo.
 set "PROJECT_ID="
-set /p PROJECT_ID=Enter Project ID (프로젝트 ID 입력):
+if defined KIT_REF set "PROJECT_ID=!KIT_REF!"
+if not defined KIT_REF set /p PROJECT_ID=Enter Project ID (프로젝트 ID 입력):
 if "!PROJECT_ID!"=="" (
     echo   [ERROR] Project ID cannot be empty. ^(ID 가 비어 있습니다^)
-    pause
+    if not defined KIT_ONE pause
     goto :MAIN_MENU
 )
 echo.
 call supabase link --project-ref !PROJECT_ID!
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 :F_BOOTSTRAP
@@ -405,7 +432,7 @@ echo   준비된 템플릿으로 새 프로젝트를 만듭니다.
 echo.
 call supabase bootstrap
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 REM ============================================
@@ -427,7 +454,7 @@ echo   처음에는 큰 파일을 받느라 몇 분 걸립니다.
 echo.
 call supabase start
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 :F_STOP
@@ -460,7 +487,7 @@ call supabase stop --no-backup
 
 :F_STOP_DONE
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 :F_STATUS
@@ -472,7 +499,7 @@ echo ============================================
 echo.
 call supabase status
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 REM ============================================
@@ -492,7 +519,7 @@ echo   원격 DB 의 변경점을 받아 새 마이그레이션 파일로 저장합니다.
 echo.
 call supabase db pull --remote
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 :F_DB_PUSH
@@ -507,17 +534,19 @@ echo   로컬 변경을 실제 원격(운영) DB 에 반영합니다.
 echo   [주의] 되돌릴 수 없습니다. 운영 데이터에 영향을 줍니다.
 echo.
 set "CONFIRM="
-set /p CONFIRM=Continue? 계속할까요? (Y=예 / N=아니오):
+if defined KIT_CONFIRMED set "CONFIRM=Y"
+if not defined KIT_CONFIRMED set /p CONFIRM=Continue? 계속할까요? (Y=예 / N=아니오):
 if /i "!CONFIRM!" NEQ "Y" goto :MAIN_MENU
 echo.
 echo   [주의] This applies to your REAL ONLINE (remote) database and CANNOT be undone.
 set "CONFIRM_PUSH="
-set /p CONFIRM_PUSH=Type YES in CAPITAL letters to proceed (or anything else to cancel): 
+if defined KIT_CONFIRMED set "CONFIRM_PUSH=YES"
+if not defined KIT_CONFIRMED set /p CONFIRM_PUSH=Type YES in CAPITAL letters to proceed (or anything else to cancel): 
 if not "!CONFIRM_PUSH!"=="YES" goto :MAIN_MENU
 echo.
 call supabase db push --remote
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 :F_DB_RESET
@@ -533,12 +562,13 @@ echo   All local data will be lost. (로컬 데이터가 모두 사라집니다)
 echo   Remote database is NOT touched. (원격 DB 는 건드리지 않습니다)
 echo.
 set "CONFIRM="
-set /p CONFIRM=Are you sure? 정말 초기화할까요? (Y=예 / N=아니오):
+if defined KIT_CONFIRMED set "CONFIRM=Y"
+if not defined KIT_CONFIRMED set /p CONFIRM=Are you sure? 정말 초기화할까요? (Y=예 / N=아니오):
 if /i "!CONFIRM!" NEQ "Y" goto :MAIN_MENU
 echo.
 call supabase db reset
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 :F_DB_DIFF
@@ -564,7 +594,7 @@ call supabase db diff
 
 :F_DB_DIFF_DONE
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 :F_DB_DUMP
@@ -590,7 +620,7 @@ call supabase db dump --data-only --remote
 
 :F_DB_DUMP_DONE
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 :F_DB_LINT
@@ -602,7 +632,7 @@ echo ============================================
 echo.
 call supabase db lint
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 REM ============================================
@@ -620,13 +650,13 @@ set "MIGNAME="
 set /p MIGNAME=Enter migration name / 이름 입력 (e.g. add_users_table):
 if "!MIGNAME!"=="" (
     echo   [ERROR] Name cannot be empty. ^(이름이 비어 있습니다^)
-    pause
+    if not defined KIT_ONE pause
     goto :MAIN_MENU
 )
 echo.
 call supabase migration new !MIGNAME!
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 :F_MIG_LIST
@@ -638,7 +668,7 @@ echo ============================================
 echo.
 call supabase migration list --remote
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 :F_MIG_UP
@@ -650,7 +680,7 @@ echo ============================================
 echo.
 call supabase migration up
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 :F_MIG_SQUASH
@@ -665,7 +695,7 @@ echo   여러 마이그레이션 파일을 하나로 합칩니다.
 echo.
 call supabase migration squash
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 REM ============================================
@@ -683,13 +713,13 @@ set "FUNCNAME="
 set /p FUNCNAME=Enter function name / 함수 이름 입력:
 if "!FUNCNAME!"=="" (
     echo   [ERROR] Name cannot be empty. ^(이름이 비어 있습니다^)
-    pause
+    if not defined KIT_ONE pause
     goto :MAIN_MENU
 )
 echo.
 call supabase functions new !FUNCNAME!
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 :F_FUNC_SERVE
@@ -705,7 +735,7 @@ echo   Press Ctrl+C to stop. (멈추려면 Ctrl+C)
 echo.
 call supabase functions serve
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 :F_FUNC_DEPLOY
@@ -731,14 +761,14 @@ set "DEPNAME="
 set /p DEPNAME=Enter function name / 함수 이름 입력:
 if "!DEPNAME!"=="" (
     echo   [ERROR] Name cannot be empty. ^(이름이 비어 있습니다^)
-    pause
+    if not defined KIT_ONE pause
     goto :MAIN_MENU
 )
 call supabase functions deploy !DEPNAME!
 
 :F_FUNC_DEPLOY_DONE
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 :F_FUNC_LIST
@@ -750,7 +780,7 @@ echo ============================================
 echo.
 call supabase functions list
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 :F_FUNC_DELETE
@@ -764,19 +794,20 @@ set "DELFUNC="
 set /p DELFUNC=Enter function name to delete / 삭제할 함수 이름:
 if "!DELFUNC!"=="" (
     echo   [ERROR] Name cannot be empty. ^(이름이 비어 있습니다^)
-    pause
+    if not defined KIT_ONE pause
     goto :MAIN_MENU
 )
 echo.
 echo   WARNING: This deletes the function from remote!
 echo   경고: 원격(운영)에서 함수를 삭제합니다! (되돌릴 수 없음)
 set "CONFIRM="
-set /p CONFIRM=Are you sure? 정말 삭제할까요? (Y=예 / N=아니오):
+if defined KIT_CONFIRMED set "CONFIRM=Y"
+if not defined KIT_CONFIRMED set /p CONFIRM=Are you sure? 정말 삭제할까요? (Y=예 / N=아니오):
 if /i "!CONFIRM!" NEQ "Y" goto :MAIN_MENU
 echo.
 call supabase functions delete !DELFUNC!
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 REM ============================================
@@ -792,7 +823,7 @@ echo ============================================
 echo.
 call supabase projects list
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 :F_ORG_LIST
@@ -804,7 +835,7 @@ echo ============================================
 echo.
 call supabase orgs list
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 :F_PROJ_KEYS
@@ -820,13 +851,13 @@ set "PROJID="
 set /p PROJID=Enter Project ID (프로젝트 ID 입력):
 if "!PROJID!"=="" (
     echo   [ERROR] Project ID cannot be empty. ^(ID 가 비어 있습니다^)
-    pause
+    if not defined KIT_ONE pause
     goto :MAIN_MENU
 )
 echo.
 call supabase projects api-keys --remote=!PROJID!
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 REM ============================================
@@ -842,7 +873,7 @@ echo ============================================
 echo.
 call supabase secrets list
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 :F_SEC_SET
@@ -858,13 +889,13 @@ set "SECPAIR="
 set /p SECPAIR=Enter NAME=VALUE (이름=값 입력):
 if "!SECPAIR!"=="" (
     echo   [ERROR] Cannot be empty. ^(비어 있습니다^)
-    pause
+    if not defined KIT_ONE pause
     goto :MAIN_MENU
 )
 echo.
 call supabase secrets set !SECPAIR!
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 :F_SEC_UNSET
@@ -878,13 +909,13 @@ set "SECNAME="
 set /p SECNAME=Enter secret name to remove / 삭제할 이름:
 if "!SECNAME!"=="" (
     echo   [ERROR] Cannot be empty. ^(비어 있습니다^)
-    pause
+    if not defined KIT_ONE pause
     goto :MAIN_MENU
 )
 echo.
 call supabase secrets unset !SECNAME!
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 REM ============================================
@@ -914,14 +945,14 @@ set "GENID="
 set /p GENID=Enter Project ID (프로젝트 ID 입력):
 if "!GENID!"=="" (
     echo   [ERROR] Project ID cannot be empty. ^(ID 가 비어 있습니다^)
-    pause
+    if not defined KIT_ONE pause
     goto :MAIN_MENU
 )
 call supabase gen types typescript --remote=!GENID!
 
 :F_GEN_TYPES_DONE
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 REM ============================================
@@ -941,13 +972,13 @@ set "LSPATH="
 set /p LSPATH=Enter path / 경로 입력 (e.g. ss:///my-bucket):
 if "!LSPATH!"=="" (
     echo   [ERROR] Path cannot be empty. ^(경로가 비어 있습니다^)
-    pause
+    if not defined KIT_ONE pause
     goto :MAIN_MENU
 )
 echo.
 call supabase storage ls !LSPATH! --remote --experimental
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 :F_STORAGE_UP
@@ -961,20 +992,20 @@ set "SRCFILE="
 set /p SRCFILE=Enter local file path / 올릴 파일 경로:
 if "!SRCFILE!"=="" (
     echo   [ERROR] Cannot be empty. ^(비어 있습니다^)
-    pause
+    if not defined KIT_ONE pause
     goto :MAIN_MENU
 )
 set "DESTPATH="
 set /p DESTPATH=Enter storage path (저장 위치, e.g. ss:///bucket/file.txt):
 if "!DESTPATH!"=="" (
     echo   [ERROR] Cannot be empty. ^(비어 있습니다^)
-    pause
+    if not defined KIT_ONE pause
     goto :MAIN_MENU
 )
 echo.
 call supabase storage cp "!SRCFILE!" "!DESTPATH!" --remote --experimental
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 :F_STORAGE_DOWN
@@ -988,20 +1019,20 @@ set "REMOTEFILE="
 set /p REMOTEFILE=Enter storage path (받을 위치, e.g. ss:///bucket/file.txt):
 if "!REMOTEFILE!"=="" (
     echo   [ERROR] Cannot be empty. ^(비어 있습니다^)
-    pause
+    if not defined KIT_ONE pause
     goto :MAIN_MENU
 )
 set "LOCALFILE="
 set /p LOCALFILE=Enter local save path / 저장할 로컬 경로:
 if "!LOCALFILE!"=="" (
     echo   [ERROR] Cannot be empty. ^(비어 있습니다^)
-    pause
+    if not defined KIT_ONE pause
     goto :MAIN_MENU
 )
 echo.
 call supabase storage cp "!REMOTEFILE!" "!LOCALFILE!" --remote --experimental
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 REM ============================================
@@ -1023,7 +1054,7 @@ echo   (캐시 적중률, 인덱스 사용, 테이블 크기 등 포함)
 echo.
 call supabase inspect report --remote
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 REM ============================================
@@ -1053,7 +1084,7 @@ call supabase sso info
 
 :F_SSO_DONE
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 :F_DOMAINS
@@ -1081,7 +1112,7 @@ set "DOMNAME="
 set /p DOMNAME=Enter custom domain / 도메인 입력:
 if "!DOMNAME!"=="" (
     echo   [ERROR] Cannot be empty. ^(비어 있습니다^)
-    pause
+    if not defined KIT_ONE pause
     goto :MAIN_MENU
 )
 call supabase domains create --custom-hostname !DOMNAME!
@@ -1092,7 +1123,7 @@ call supabase domains activate
 
 :F_DOM_DONE
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 REM ============================================
@@ -1108,7 +1139,7 @@ echo ============================================
 echo.
 call supabase --help
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
 
 :F_CUSTOM
@@ -1129,7 +1160,7 @@ set "CUSTOMCMD="
 set /p CUSTOMCMD=supabase
 if "!CUSTOMCMD!"=="" (
     echo   [ERROR] Command cannot be empty. ^(명령이 비어 있습니다^)
-    pause
+    if not defined KIT_ONE pause
     goto :MAIN_MENU
 )
 echo.
@@ -1143,13 +1174,17 @@ if /i not "!OKGO!"=="Y" goto :MAIN_MENU
 :CUSTOM_RUN
 call supabase !CUSTOMCMD!
 echo.
-pause
+if not defined KIT_ONE pause
 goto :MAIN_MENU
+:KIT_ONE_DONE
+echo.
+echo   끝났어요. 결과를 확인한 뒤 이 창은 닫아도 됩니다.
+exit /b 0
 
 :EXIT_APP
 echo.
 echo   Goodbye! Happy coding with Supabase!
 echo   안녕히 가세요! 좋은 하루 되세요.
 echo.
-pause
+if not defined KIT_ONE pause
 exit /b 0

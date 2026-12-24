@@ -1,0 +1,635 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Supabase 시작하기</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--bg:#F2F4FA;--surf:#fff;--ink:#0E1A38;--ink2:#46527A;--pri:#2B59FF;--pri-d:#1E45D6;--pri-t:#EAF0FF;--line:#E3E7F1;--line2:#D2D8E8;--ok:#0F7A55;--okbg:#E2F5EC;--warn:#7A4E00;--warnbg:#FFF6DC;--bad:#B3261E;--badbg:#FDECEA}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;padding:0;background:var(--bg)}
+body{font-family:"Segoe UI","Malgun Gothic",sans-serif;color:var(--ink);font-size:16px;line-height:1.6;word-break:keep-all;overflow-wrap:break-word}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{cursor:not-allowed;opacity:.45}
+:focus-visible{outline:3px solid rgba(43,89,255,.45);outline-offset:2px}
+h1{margin:0;font-size:30px;line-height:1.3;letter-spacing:-.02em}
+h2{margin:0;font-size:17px}
+p{margin:0}
+.top{display:flex;align-items:center;gap:12px;padding:12px 24px;background:#fff;border-bottom:1px solid var(--line)}
+.brand{font-weight:700;white-space:nowrap}
+.where{flex:1;min-width:0;text-align:right;font-size:13px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+main{max-width:900px;margin:0 auto;padding:28px 24px 60px}
+section{display:flex;flex-direction:column;gap:18px}
+.sub{color:var(--ink2);margin-top:6px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:8px;padding:4px 13px;border-radius:999px;background:#fff;border:1px solid var(--line2);font-size:14px;font-weight:600;color:var(--ink2)}
+.chip::before{content:"";width:8px;height:8px;border-radius:50%;background:#AEB8D3}
+.chip.ok::before{background:#1BA672}
+.chip.no::before{background:#E39B14}
+.band{background:var(--ink);color:#fff;border-radius:22px;padding:26px}
+.path{list-style:none;margin:0 0 22px;padding:0;display:grid;grid-template-columns:repeat(4,1fr)}
+.path li{position:relative;text-align:center;font-size:14px;color:#AFBDE6}
+.path li+li::before{content:"";position:absolute;top:15px;right:calc(50% + 22px);width:calc(100% - 44px);height:2px;background:#33416B}
+.path li.done+li::before{background:#6FE0B0}
+.path b{display:flex;width:32px;height:32px;margin:0 auto 6px;border-radius:50%;align-items:center;justify-content:center;border:2px solid #52608C;font-size:14px}
+.path li.done{color:#fff}
+.path li.done b{background:#6FE0B0;border-color:#6FE0B0;color:var(--ink)}
+.path li.now{color:#fff;font-weight:700}
+.path li.now b{background:var(--pri);border-color:#9DB4FF}
+.big{display:block;width:100%;padding:17px;border:0;border-radius:16px;background:var(--pri);color:#fff;font-size:20px;font-weight:700}
+.big:hover{background:var(--pri-d)}
+.big:focus-visible{outline-color:#fff}
+.bandnote{margin-top:10px;text-align:center;font-size:14px;color:#C5D0F0}
+.panel{background:var(--surf);border:1px solid var(--line);border-radius:18px;padding:6px 20px}
+.row{display:grid;grid-template-columns:110px minmax(0,1fr);gap:14px;padding:14px 0;align-items:center}
+.row+.row{border-top:1px solid var(--line)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn{padding:8px 16px;border-radius:11px;border:1px solid var(--line2);background:#fff;font-weight:600;font-size:14.5px}
+.btn:hover:not(:disabled){border-color:var(--pri);background:var(--pri-t)}
+.btn.pri{background:var(--pri);border-color:var(--pri);color:#fff}
+.btn.pri:hover:not(:disabled){background:var(--pri-d)}
+.btn.danger{color:var(--bad);border-color:#F1C4C0}
+.btn.danger:hover:not(:disabled){background:var(--badbg);border-color:var(--bad)}
+.btn.link{border:0;background:none;padding:8px 6px;color:var(--bad);text-decoration:underline;font-weight:400}
+.hint{font-size:13.5px;color:var(--ink2)}
+.note{border-radius:14px;padding:12px 16px;border:1px solid}
+.note.info{background:#F3F6FF;border-color:#D3DEFF}
+.note.ok{background:var(--okbg);border-color:#B5E4CD;color:#0A5239}
+.note.warn{background:var(--warnbg);border-color:#F2D58A;color:var(--warn)}
+.note.bad{background:var(--badbg);border-color:#F1C4C0;color:#7A1710}
+.check{display:flex;gap:10px;align-items:flex-start;padding:10px 0;cursor:pointer}
+.check input{width:18px;height:18px;margin:4px 0 0;flex:none;accent-color:var(--pri)}
+.check small{display:block;color:var(--ink2);font-size:13.5px}
+ul.plain{margin:0;padding:12px 0 12px 20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+.item{display:flex;gap:10px;align-items:center;width:100%;padding:10px 12px;text-align:left;background:#fff;border:1px solid var(--line);border-radius:12px;font-size:14.5px}
+.item:hover{border-color:var(--pri);background:var(--pri-t)}
+.item .n{color:var(--ink2);min-width:22px;font-size:13px}
+.item .t{flex:1;min-width:0}
+.tag{font-size:12px;border-radius:999px;padding:1px 8px;background:var(--warnbg);color:var(--warn);white-space:nowrap}
+.tag.win{background:var(--pri-t);color:var(--pri-d)}
+pre{margin:0;height:340px;overflow:auto;background:#0B1430;color:#DCE4FF;border-radius:14px;padding:14px;font:13px/1.55 Consolas,"Malgun Gothic",monospace;white-space:pre-wrap;word-break:break-all}
+.spin{display:inline-block;width:18px;height:18px;margin-right:10px;border:3px solid var(--line2);border-top-color:var(--pri);border-radius:50%;animation:spin .9s linear infinite;vertical-align:-3px}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+.check-row{display:flex;gap:12px;align-items:center;padding:14px 0;flex-wrap:wrap}
+.check-row+.check-row{border-top:1px solid var(--line)}
+.check-row .what{flex:1;min-width:180px}
+dialog{width:min(460px,calc(100vw - 32px));border:0;border-radius:18px;padding:22px;color:var(--ink);box-shadow:0 20px 60px rgba(14,26,56,.35)}
+dialog::backdrop{background:rgba(14,26,56,.5)}
+dialog .btns{justify-content:flex-end;margin-top:18px}
+dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px solid var(--line2);border-radius:11px;font-family:Consolas,monospace}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);max-width:calc(100vw - 32px);width:max-content;background:var(--ink);color:#fff;border-radius:12px;padding:11px 18px;font-size:14.5px}
+#toast:empty{display:none}
+@media (max-width:640px){
+  .top{padding:10px 14px;flex-wrap:wrap}
+  .where{order:3;flex-basis:100%;text-align:left}
+  .top .btn{margin-left:auto}
+  main{padding:20px 14px 60px}
+  h1{font-size:24px}
+  .band{padding:18px 14px}
+  .path li{font-size:12.5px}
+  .row{grid-template-columns:1fr;gap:8px}
+  .panel{padding:4px 14px}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <span class="brand">Supabase 시작하기</span>
+  <span class="where" id="where"></span>
+  <button class="btn" data-act="open" data-kind="dir">폴더 열기</button>
+</header>
+<main>
+  <div class="note bad" id="lost" hidden>연결이 끊겼어요. 이 창을 닫고 파일을 다시 더블클릭해 주세요.</div>
+
+  <section id="s-home">
+    <div><h1 id="headline">상태를 확인하고 있어요</h1><p class="sub">잘 모르겠으면 파란 큰 버튼 하나만 누르면 돼요.</p></div>
+    <div class="chips" id="chips"></div>
+    <div class="band">
+      <ol class="path" id="path"></ol>
+      <button class="big" id="next" data-act="next" disabled>잠시만요</button>
+      <p class="bandnote" id="nextnote"></p>
+    </div>
+    <div class="panel">
+      <div class="row"><h2>시작</h2><div class="btns">
+        <button class="btn" data-act="go" data-screen="install">설치</button>
+        <button class="btn" data-act="menu" data-n="1">로그인 ⧉</button>
+        <button class="btn" data-act="init">새 프로젝트</button>
+        <button class="btn" data-act="link">온라인 연결</button>
+      </div></div>
+      <div class="row"><h2>내 컴퓨터</h2><div class="btns">
+        <button class="btn" data-act="start">로컬 켜기</button>
+        <button class="btn" data-act="stop">로컬 끄기</button>
+        <button class="btn" data-act="status">상태 보기</button>
+        <button class="btn link" data-act="stopclean">데이터까지 삭제</button>
+      </div></div>
+      <div class="row"><h2>전체 기능</h2><div class="btns">
+        <button class="btn" data-act="go" data-screen="all">41개 모두 보기</button>
+        <span class="hint">계정 · 버전 · DB · 마이그레이션 · 함수 · 비밀값 …</span>
+      </div></div>
+      <div class="row"><h2>도움</h2><div class="btns">
+        <button class="btn" data-act="go" data-screen="help">문제 해결</button>
+        <button class="btn" data-act="open" data-kind="guide">설명서</button>
+        <button class="btn" data-act="open" data-kind="supabase">Supabase 사이트</button>
+        <button class="btn danger" data-act="go" data-screen="uninstall">제거</button>
+      </div></div>
+    </div>
+    <p class="hint">⧉ 표시는 검은 창이 그 기능으로 바로 열려요. 끝나면 닫으면 돼요.</p>
+  </section>
+
+  <section id="s-install" hidden>
+    <div><h1>설치하기</h1><p class="sub" id="inst-sub">아래 세 가지를 차례로 확인하고, 없는 것만 설치해요.</p></div>
+    <div class="panel"><ul class="plain">
+      <li><b>Scoop</b> — 프로그램 설치 도우미 (없으면 설치)</li>
+      <li><b>Git</b> — 없으면 설치</li>
+      <li><b>Supabase CLI</b> — Scoop으로 설치</li>
+    </ul></div>
+    <p class="hint">[설치 시작]을 누르면 위 내용을 설치하는 것에 동의하는 것으로 해요. Scoop을 새로 설치할 때는 내 계정의 PowerShell 실행 정책이 'RemoteSigned'로 바뀌고, get.scoop.sh 에서 설치 프로그램을 내려받아요.</p>
+    <div class="note warn" id="inst-admin" hidden>지금 <b>관리자 권한</b>으로 실행 중이에요. Scoop은 일반 권한 설치를 권장해요. 창을 닫고 그냥 더블클릭하는 편이 좋아요.</div>
+    <div class="btns"><button class="btn pri" id="inst-go" data-act="install">설치 시작</button><button class="btn" data-act="go" data-screen="home">뒤로</button></div>
+  </section>
+
+  <section id="s-all" hidden>
+    <div><h1>전체 기능</h1><p class="sub">'이 창'은 여기서 실행하고, 나머지는 검은 창이 그 번호로 열려요.</p></div>
+    <div class="btns"><button class="btn" data-act="go" data-screen="home">처음 화면</button></div>
+    <div id="all-list"></div>
+  </section>
+
+  <section id="s-uninstall" hidden>
+    <div><h1>제거하기</h1><p class="sub">Supabase CLI를 지워요. 실행 중인 로컬 Supabase는 꺼지고, Scoop과 Git은 남아요.</p></div>
+    <h2>함께 지울 것 (원하는 것만 고르세요)</h2>
+    <div class="panel">
+      <label class="check"><input type="checkbox" id="un-data"><span>로컬 DB 데이터 삭제<small>내 컴퓨터의 로컬 데이터베이스 내용이 모두 사라져요. 되돌릴 수 없어요.</small></span></label>
+      <label class="check"><input type="checkbox" id="un-config"><span>로그인 정보 삭제<small>로그아웃하고 로그인 설정 폴더를 지워요.</small></span></label>
+      <label class="check"><input type="checkbox" id="un-npx"><span>npx 캐시 정리<small>npx로 받아 둔 supabase 임시 파일만 지워요.</small></span></label>
+    </div>
+    <div class="btns"><button class="btn danger" id="un-go" data-act="uninstall">제거 시작</button><button class="btn" data-act="go" data-screen="home">뒤로</button></div>
+  </section>
+
+  <section id="s-link" hidden>
+    <div><h1>연결할 프로젝트 고르기</h1><p class="sub" id="link-sub" aria-live="polite"></p></div>
+    <div class="grid" id="link-list"></div>
+    <div class="btns">
+      <button class="btn pri" id="link-login" data-act="menu" data-n="1" hidden>로그인 ⧉</button>
+      <button class="btn pri" id="link-site" data-act="open" data-kind="supabase" hidden>Supabase 사이트</button>
+      <button class="btn" id="link-again" data-act="reload" hidden>다시 불러오기</button>
+      <button class="btn" id="link-typed" data-act="linktyped" hidden>ID 직접 입력</button>
+      <button class="btn" data-act="go" data-screen="home">처음 화면</button>
+    </div>
+  </section>
+
+  <section id="s-help" hidden>
+    <div><h1>문제 해결</h1><p class="sub">이 PC의 상태를 하나씩 확인했어요.</p></div>
+    <div class="panel" id="diag"></div>
+    <div class="btns">
+      <button class="btn" data-act="unblock">다운로드 차단 풀기</button>
+      <button class="btn" data-act="recheck">다시 확인</button>
+      <button class="btn" data-act="go" data-screen="home">처음 화면</button>
+    </div>
+    <p class="hint">'다운로드 차단 풀기'는 인터넷에서 받은 파일이라 실행이 막힐 때 써요.</p>
+  </section>
+
+  <section id="s-run" hidden>
+    <div><h1 id="run-title" aria-live="polite"></h1><p class="sub" id="run-sub"></p></div>
+    <div id="run-result"></div>
+    <pre id="log" tabindex="0" aria-label="진행 내용"></pre>
+    <div class="btns">
+      <button class="btn danger" id="run-stop" data-act="halt">중지</button>
+      <button class="btn pri" id="run-next" data-act="next" hidden></button>
+      <button class="btn" id="run-menu7" data-act="menu" data-n="7" hidden>검은 창에서 연결하기 ⧉</button>
+      <button class="btn" id="run-home" data-act="go" data-screen="home" hidden>처음 화면</button>
+    </div>
+  </section>
+</main>
+
+<dialog id="dlg" aria-labelledby="dlg-title">
+  <h2 id="dlg-title"></h2>
+  <p class="sub" id="dlg-body"></p>
+  <input type="text" id="dlg-input" autocomplete="off" spellcheck="false" hidden>
+  <div class="note bad" id="dlg-err" hidden></div>
+  <div class="btns"><button class="btn" data-act="dlg-no">취소</button><button class="btn pri" id="dlg-yes" data-act="dlg-yes">확인</button></div>
+</dialog>
+<div id="toast" role="status"></div>
+
+<script nonce="__KIT_NONCE__">
+(function () {
+  'use strict';
+  var TOKEN = '__KIT_TOKEN__';
+  var $ = function (id) { return document.getElementById(id); };
+  var info = null, docker = null, menu = [], screen = 'home', job = null, dlg = null, misses = 0, toastTimer = 0, linkRef = '', linkListed = false;
+
+  var TITLES = {
+    install: ['설치하는 중이에요', '설치를 마쳤어요', '설치를 끝내지 못했어요'],
+    uninstall: ['제거하는 중이에요', '제거를 마쳤어요', '제거를 끝내지 못했어요'],
+    init: ['새 프로젝트를 만들고 있어요', '새 프로젝트를 만들었어요', '새 프로젝트를 만들지 못했어요'],
+    link: ['온라인 프로젝트에 연결하고 있어요', '연결했어요', '연결하지 못했어요'],
+    start: ['로컬을 켜고 있어요', '로컬을 켰어요', '로컬을 켜지 못했어요'],
+    stop: ['로컬을 끄고 있어요', '로컬을 껐어요', '로컬을 끄지 못했어요'],
+    stopclean: ['로컬 데이터를 지우고 있어요', '로컬을 끄고 데이터를 지웠어요', '데이터를 지우지 못했어요'],
+    status: ['상태를 확인하고 있어요', '상태를 확인했어요', '상태를 확인하지 못했어요']
+  };
+  var RISK = {
+    12: '온라인 구조를 가져오면서 온라인의 마이그레이션 기록이 바뀔 수 있어요.',
+    13: '온라인 데이터베이스의 구조가 바뀌어요.',
+    14: '내 컴퓨터의 로컬 DB 데이터가 모두 지워져요.',
+    21: '마이그레이션 파일들이 하나로 합쳐지고 원래 파일은 지워져요.',
+    24: '함수가 온라인에 배포되어 바로 적용돼요.',
+    26: '온라인의 함수가 삭제돼요.',
+    31: '온라인의 비밀값을 덮어써요.',
+    32: '온라인의 비밀값이 삭제돼요.',
+    39: '온라인의 도메인(주소) 설정이 바뀔 수 있어요.'
+  };
+  var ERR = {
+    busy: '다른 작업이 진행 중이에요. 끝난 뒤에 다시 눌러 주세요.',
+    notinstalled: '먼저 [설치]를 해 주세요.',
+    ref: '프로젝트 ID는 영어 소문자 20글자예요.'
+  };
+
+  function toast(text) {
+    $('toast').textContent = text;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { $('toast').textContent = ''; }, 5000);
+  }
+
+  function api(path, body) {
+    var opt = { headers: { 'X-Kit-Token': TOKEN } };
+    if (body !== undefined) {
+      opt.method = 'POST';
+      opt.headers['Content-Type'] = 'application/json';
+      opt.body = JSON.stringify(body);
+    }
+    return fetch(path, opt).then(function (r) {
+      return r.json().then(function (d) { misses = 0; $('lost').hidden = true; return { code: r.status, data: d }; });
+    }).catch(function (e) {
+      if (++misses >= 3) { $('lost').hidden = false; }
+      throw e;
+    });
+  }
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) { n.className = cls; }
+    if (text !== undefined) { n.textContent = text; }
+    return n;
+  }
+
+  // ---------- home
+  function nextStep() {
+    if (!info.installed) { return { key: 0, label: '설치하기', note: '무엇을 설치하는지 먼저 보여 드려요.', title: '설치부터 시작해요' }; }
+    if (!info.loggedIn) { return { key: 1, label: '로그인 하기 ⧉', note: '검은 창에서 Enter 한 번, 브라우저에 나온 확인 코드를 붙여 넣으면 끝이에요.', title: '이제 로그인할 차례예요' }; }
+    if (!info.project) { return { key: 2, label: '새 프로젝트 만들기', note: '이 폴더에 supabase 설정 폴더를 만들어요.', title: '프로젝트를 만들 차례예요' }; }
+    return { key: 3, label: '로컬 켜기', note: 'Docker가 꺼져 있으면 알아서 켜요. 처음에는 몇 분 걸려요.', title: '준비가 끝났어요. 로컬을 켜 보세요' };
+  }
+
+  function chip(label, state, text) {
+    return el('span', 'chip ' + (state === null ? '' : state ? 'ok' : 'no'), label + ' ' + text);
+  }
+
+  function render() {
+    if (!info) { return; }
+    $('where').textContent = info.kitDir;
+    $('where').title = info.kitDir;
+    var step = nextStep();
+    $('headline').textContent = step.title;
+    var chips = $('chips');
+    chips.replaceChildren(
+      chip('설치', info.installed, info.installed ? '됨 ' + info.version : '안 됨'),
+      chip('로그인', info.loggedIn, info.loggedIn ? '됨' : '안 됨'),
+      chip('프로젝트', info.project, info.project ? '있음' : '없음'),
+      chip('Docker', docker, docker === null ? '확인 중' : docker ? '켜짐' : '꺼짐')
+    );
+    var done = [info.installed, info.loggedIn, info.project, false];
+    $('path').replaceChildren.apply($('path'), ['설치', '로그인', '프로젝트', '로컬 켜기'].map(function (name, i) {
+      var li = el('li', done[i] ? 'done' : i === step.key ? 'now' : '');
+      if (i === step.key) { li.setAttribute('aria-current', 'step'); }
+      li.append(el('b', '', done[i] ? '✓' : String(i + 1)), el('span', '', name));
+      return li;
+    }));
+    $('next').textContent = step.label;
+    $('next').disabled = false;
+    $('nextnote').textContent = step.note;
+    $('inst-sub').textContent = info.installed
+      ? '이미 설치되어 있어요 (' + info.version + '). 다시 실행해도 괜찮아요.'
+      : '아래 세 가지를 차례로 확인하고, 없는 것만 설치해요.';
+    $('inst-admin').hidden = !info.admin;
+    $('inst-go').textContent = info.admin ? '그래도 설치' : '설치 시작';
+    if (screen === 'help') { diagnose(); }
+  }
+
+  function refresh() {
+    return api('/api/info').then(function (r) { info = r.data; render(); return info; });
+  }
+  function checkDocker() {
+    return api('/api/docker').then(function (r) { docker = !!r.data.docker; render(); return docker; });
+  }
+
+  function show(name) {
+    screen = name;
+    ['home', 'install', 'all', 'uninstall', 'link', 'help', 'run'].forEach(function (s) { $('s-' + s).hidden = s !== name; });
+    if (name === 'uninstall') { ['un-data', 'un-config', 'un-npx'].forEach(function (i) { $(i).checked = false; }); }
+    if (name === 'help') { docker = null; diagnose(); checkDocker(); }
+    window.scrollTo(0, 0);
+  }
+
+  // ---------- all 41
+  function renderMenu() {
+    var box = $('all-list'), groups = [], byName = {};
+    menu.forEach(function (m) {
+      if (!byName[m.group]) { byName[m.group] = []; groups.push(m.group); }
+      byName[m.group].push(m);
+    });
+    box.replaceChildren();
+    groups.forEach(function (g) {
+      var head = el('h2', '', g);
+      head.style.margin = '18px 0 8px';
+      var grid = el('div', 'grid');
+      byName[g].forEach(function (m) {
+        var b = el('button', 'item');
+        b.dataset.act = m.screen ? m.screen : 'menu';
+        b.dataset.n = m.n;
+        b.append(el('span', 'n', String(m.n)), el('span', 't', m.name));
+        if (m.risk) { b.append(el('span', 'tag', '주의')); }
+        b.append(el('span', m.screen ? 'tag win' : 'hint', m.screen ? '이 창' : '⧉'));
+        grid.append(b);
+      });
+      box.append(head, grid);
+    });
+  }
+
+  // ---------- diagnosis
+  function diagRow(name, ok, text, button) {
+    var row = el('div', 'check-row');
+    var what = el('div', 'what');
+    what.append(el('b', '', name), el('div', 'hint', text));
+    row.append(el('span', 'chip ' + (ok === null ? '' : ok ? 'ok' : 'no'), ok === null ? '확인 중' : ok ? '정상' : '확인 필요'), what);
+    if (ok === false && button) {
+      var b = el('button', 'btn', button.label);
+      Object.keys(button.data).forEach(function (k) { b.dataset[k] = button.data[k]; });
+      row.append(b);
+    }
+    return row;
+  }
+  function diagnose() {
+    if (!info) { return; }
+    $('diag').replaceChildren(
+      diagRow('Scoop', info.scoop, info.scoop ? '설치 도우미가 있어요.' : '설치를 하면 함께 깔려요.', { label: '설치하러 가기', data: { act: 'go', screen: 'install' } }),
+      diagRow('Supabase CLI', info.installed, info.installed ? '버전 ' + info.version : '아직 설치되지 않았어요.', { label: '설치하러 가기', data: { act: 'go', screen: 'install' } }),
+      diagRow('로그인', info.loggedIn, info.loggedIn ? '로그인되어 있어요.' : '온라인 기능을 쓰려면 로그인이 필요해요.', { label: '로그인 ⧉', data: { act: 'menu', n: '1' } }),
+      diagRow('Docker', docker, docker === null ? '확인하는 데 몇 초 걸려요.' : docker ? '켜져 있어요.' : '꺼져 있어요. [로컬 켜기]를 누르면 알아서 켜요. 설치하지 않았다면 받기 페이지에서 설치해 주세요.', { label: '받기 페이지 열기', data: { act: 'open', kind: 'docker' } }),
+      diagRow('프로젝트', info.project, info.project ? '이 폴더에 supabase 설정이 있어요.' : '아직 없어요.', { label: '새 프로젝트', data: { act: 'init' } })
+    );
+  }
+
+  // ---------- dialog
+  function ask(o) {
+    $('dlg-title').textContent = o.title;
+    $('dlg-body').textContent = o.body;
+    $('dlg-input').hidden = !o.input;
+    $('dlg-input').value = '';
+    $('dlg-input').placeholder = o.input || '';
+    $('dlg-input').setAttribute('aria-label', o.title);
+    $('dlg-err').hidden = true;
+    $('dlg-yes').textContent = o.yes || '확인';
+    $('dlg-yes').className = 'btn ' + (o.danger ? 'danger' : 'pri');
+    dlg = o;
+    $('dlg').showModal();
+    if (o.input) { $('dlg-input').focus(); }
+  }
+  function answer() {
+    var o = dlg, value = $('dlg-input').value.trim();
+    if (o.check) {
+      var problem = o.check(value);
+      if (problem) { $('dlg-err').textContent = problem; $('dlg-err').hidden = false; return; }
+    }
+    $('dlg').close();
+    o.ok(value);
+  }
+
+  // ---------- run in the window
+  function run(act, extra) {
+    var body = Object.assign({ act: act }, extra || {});
+    api('/api/run', body).then(function (r) {
+      if (r.code === 200) { follow(act); return; }
+      if (screen === 'run') { job = null; show('home'); }
+      if (r.data.err === 'busy') {
+        ask({ title: '진행 중인 작업이 있어요', body: '창을 닫았던 작업일 수 있어요. 그 작업을 중지할까요?', yes: '작업 중지', danger: true, ok: function () { api('/api/stop', {}).then(function () { toast('중지했어요. 다시 눌러 주세요.'); }); } });
+        return;
+      }
+      toast(ERR[r.data.err] || '실행하지 못했어요. 창을 닫고 다시 열어 주세요.');
+    });
+  }
+
+  // Docker 가 꺼져 있으면 켜고, 준비되면 이어서 진행합니다.
+  function ensureDocker(then, extraNote) {
+    toast('Docker를 확인하고 있어요...');
+    checkDocker().then(function (on) {
+      $('toast').textContent = '';
+      if (on) { then(); return; }
+      api('/api/docker-start', {}).then(function (r) {
+        if (r.code === 200) { waitDocker(then); return; }
+        ask({ title: 'Docker Desktop이 필요해요', body: '설치한 뒤 다시 눌러 주세요. 받기 페이지를 열어 드릴게요.' + (extraNote || ''), yes: '받기 페이지 열기', ok: function () { api('/api/open', { kind: 'docker' }); } });
+      });
+    });
+  }
+  function waitDocker(then) {
+    var mine = job = { waiting: true }, until = Date.now() + 180000;
+    $('run-title').replaceChildren(el('span', 'spin'), 'Docker를 켜고 있어요');
+    $('run-sub').textContent = '켜지면 이어서 진행해요. 처음 실행이라면 Docker 창의 안내를 확인해 주세요.';
+    $('run-result').replaceChildren();
+    $('log').hidden = true;
+    $('run-stop').hidden = false;
+    ['run-next', 'run-menu7', 'run-home'].forEach(function (i) { $(i).hidden = true; });
+    show('run');
+    (function again() {
+      if (job !== mine) { return; }
+      checkDocker().then(function (on) {
+        if (job !== mine) { return; }
+        if (on) { then(); return; }
+        if (Date.now() < until) { setTimeout(again, 3000); return; }
+        job = null;
+        $('run-title').textContent = 'Docker가 아직 준비되지 않았어요';
+        $('run-sub').textContent = 'Docker 창을 확인한 뒤 다시 눌러 주세요.';
+        $('run-stop').hidden = true;
+        $('run-home').hidden = false;
+      });
+    })();
+  }
+
+  function loadProjects() {
+    var list = $('link-list');
+    linkListed = false;
+    list.replaceChildren();
+    ['link-login', 'link-site', 'link-again', 'link-typed'].forEach(function (i) { $(i).hidden = true; });
+    $('link-sub').textContent = '내 프로젝트 목록을 불러오는 중이에요...';
+    api('/api/projects').then(function (r) {
+      if (r.code !== 200) {
+        var out = info && !info.loggedIn;
+        $('link-sub').textContent = out ? '먼저 로그인해 주세요. 로그인한 뒤 이 창으로 돌아오면 목록이 나와요.' : '목록을 읽지 못했어요. 다시 불러오거나 ID를 직접 입력해 주세요.';
+        $('link-login').hidden = false;
+        $('link-again').hidden = false;
+        $('link-typed').hidden = false;
+        return;
+      }
+      if (!r.data.projects.length) {
+        $('link-sub').textContent = '아직 온라인 프로젝트가 없어요. 사이트에서 만든 뒤 다시 불러와 주세요.';
+        $('link-site').hidden = false;
+        $('link-again').hidden = false;
+        return;
+      }
+      linkListed = true;
+      $('link-sub').textContent = '한 번 누르면 바로 연결해요.';
+      r.data.projects.forEach(function (p) {
+        var b = el('button', 'item');
+        b.dataset.act = 'pick';
+        b.dataset.ref = p.ref;
+        b.append(el('span', 't', p.name || p.ref), el('span', 'hint', p.region));
+        if (p.linked) { b.append(el('span', 'tag win', '연결됨')); }
+        list.append(b);
+      });
+    });
+  }
+  function follow(act) {
+    job = { act: act, off: 0, text: '', stopped: false };
+    $('log').textContent = '';
+    $('log').hidden = false;
+    $('run-title').replaceChildren(el('span', 'spin'), TITLES[act][0]);
+    $('run-sub').textContent = '창을 닫아도 작업은 끝까지 진행돼요.';
+    $('run-result').replaceChildren();
+    $('run-stop').hidden = false;
+    ['run-next', 'run-menu7', 'run-home'].forEach(function (i) { $(i).hidden = true; });
+    show('run');
+    poll(job);
+  }
+  function poll(mine) {
+    if (mine !== job) { return; }
+    api('/api/log?from=' + mine.off).then(function (r) {
+      var d = r.data, log = $('log');
+      var atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+      if (d.text) {
+        mine.text = (mine.text + d.text).slice(-200000);
+        log.textContent = mine.text;
+        if (atEnd) { log.scrollTop = log.scrollHeight; }
+      }
+      mine.off = d.off;
+      if (d.running || d.rc === null) { setTimeout(function () { poll(mine); }, 500); }
+      else { finish(mine, d.rc); }
+    }).catch(function () { setTimeout(function () { poll(mine); }, 1500); });
+  }
+  function note(cls, text) { $('run-result').append(el('div', 'note ' + cls, text)); }
+  function finish(mine, rc) {
+    var act = mine.act, ok = rc === 0;
+    $('run-stop').hidden = true;
+    $('run-home').hidden = false;
+    $('run-sub').textContent = '';
+    $('run-title').textContent = TITLES[act][ok ? 1 : 2];
+    if (mine.stopped && !ok) { $('run-title').textContent = '중지했어요'; note('warn', '중간에 멈춰서 일부만 되었을 수 있어요. 다시 실행하면 이어서 할 수 있어요.'); }
+    else if (ok) { note('ok', '성공했어요.'); }
+    else if (act === 'uninstall' && rc === 3) { note('warn', '로컬 DB 데이터를 지우지 못해 제거를 멈췄어요. Docker Desktop을 켠 뒤 다시 하거나, [로컬 DB 데이터 삭제]를 빼고 제거해 주세요.'); }
+    else if (act === 'uninstall' && rc === 2) { note('warn', 'Supabase CLI가 아직 남아 있어요. 다른 방법(npm 등)으로 설치한 경우 직접 지워야 해요.'); }
+    else { note('bad', '아래 진행 내용의 마지막 부분을 확인해 주세요.'); }
+    if (mine.text.indexOf('[KIT:LOGOUT_FAILED]') >= 0) { note('warn', '로그아웃하지 못했어요. 로그인 정보가 남아 있을 수 있어요. 윈도우 자격 증명 관리자에서 supabase 항목을 확인해 주세요.'); }
+    if (act === 'link' && !ok) { $('run-menu7').hidden = false; note('info', '비밀번호를 물어보는 프로젝트는 검은 창에서 연결해 주세요.'); }
+    refresh().then(function () {
+      if (act === 'uninstall' || act === 'stop' || act === 'stopclean' || act === 'status' || act === 'start') { return; }
+      if (job !== mine) { return; }
+      var step = nextStep();
+      $('run-next').textContent = '다음: ' + step.label;
+      $('run-next').hidden = false;
+    });
+  }
+
+  // ---------- actions
+  function openMenu(n, confirmed) {
+    if (!info.installed) { toast(ERR.notinstalled); return; }
+    api('/api/menu', { n: n, confirm: confirmed, ref: n === 7 ? linkRef : '' }).then(function (r) {
+      toast(r.code === 200 ? '검은 창을 열었어요. 거기서 이어서 하세요.' : '검은 창을 열지 못했어요.');
+    });
+  }
+  var actions = {
+    go: function (b) { job = null; show(b.dataset.screen); refresh(); },
+    next: function () {
+      var key = nextStep().key;
+      if (key === 0) { show('install'); } else if (key === 1) { openMenu(1, false); } else if (key === 2) { actions.init(); } else { actions.start(); }
+    },
+    menu: function (b) {
+      var n = Number(b.dataset.n);
+      var item = menu.filter(function (m) { return m.n === n; })[0];
+      if (!info.installed) { toast(ERR.notinstalled); return; }
+      if (item && item.risk) {
+        ask({ title: n + '. ' + item.name, body: (RISK[n] || '되돌릴 수 없는 작업이 있어요.') + ' 진행할까요?', yes: '진행', danger: true, ok: function () { openMenu(n, true); } });
+      } else { openMenu(n, false); }
+    },
+    init: function () { run('init'); },
+    link: function () {
+      if (!info.installed) { toast(ERR.notinstalled); return; }
+      job = null;
+      show('link');
+      loadProjects();
+    },
+    reload: function () { refresh().then(loadProjects); },
+    pick: function (b) { linkRef = b.dataset.ref; run('link', { ref: linkRef }); },
+    linktyped: function () {
+      ask({
+        title: '온라인 프로젝트 연결', yes: '연결', input: '프로젝트 ID (영어 소문자 20글자)',
+        body: 'Supabase 사이트의 프로젝트 설정에서 Project ID를 복사해 붙여 주세요.',
+        check: function (v) { return /^[a-z]{20}$/.test(v) ? '' : ERR.ref; },
+        ok: function (v) { linkRef = v; run('link', { ref: v }); }
+      });
+    },
+    start: function () {
+      if (!info.installed) { toast(ERR.notinstalled); return; }
+      ensureDocker(function () { run('start'); });
+    },
+    stop: function () { run('stop'); },
+    status: function () { run('status'); },
+    stopclean: function () {
+      ask({ title: '로컬 데이터까지 삭제', body: '로컬을 끄고 내 컴퓨터의 로컬 DB 데이터를 모두 지워요. 되돌릴 수 없어요.', yes: '삭제', danger: true, ok: function () { ensureDocker(function () { run('stopclean', { confirm: true }); }); } });
+    },
+    install: function () { run('install', { confirm: true, adminOk: !!info.admin }); },
+    uninstall: function () {
+      var body = { confirm: true, data: $('un-data').checked, config: $('un-config').checked, npx: $('un-npx').checked };
+      var go = function () { run('uninstall', body); };
+      if (body.data && info.installed) { ensureDocker(go, ' 데이터를 남겨도 되면 [로컬 DB 데이터 삭제]를 빼고 제거하세요.'); } else { go(); }
+    },
+    halt: function () {
+      if (job && job.waiting) { job = null; show('home'); refresh(); return; }
+      if (job) { job.stopped = true; }
+      api('/api/stop', {});
+    },
+    open: function (b) {
+      api('/api/open', { kind: b.dataset.kind }).then(function (r) { if (r.code !== 200) { toast('열 파일을 찾지 못했어요.'); } });
+    },
+    unblock: function () { api('/api/unblock', {}).then(function () { toast('차단을 풀었어요.'); }); },
+    recheck: function () { docker = null; diagnose(); refresh(); checkDocker(); },
+    'dlg-no': function () { $('dlg').close(); },
+    'dlg-yes': function () { answer(); }
+  };
+
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-act]');
+    if (!b || b.disabled) { return; }
+    if (!info && b.dataset.act !== 'open') { return; }
+    var f = actions[b.dataset.act];
+    if (f) { f(b); }
+  });
+  $('dlg-input').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); answer(); } });
+  window.addEventListener('focus', function () {
+    if (!info || screen === 'run') { return; }
+    refresh().then(function () { if (screen === 'link' && !linkListed) { loadProjects(); } return checkDocker(); });
+  });
+  window.addEventListener('pagehide', function () { navigator.sendBeacon('/api/bye?k=' + TOKEN, ''); });
+  setInterval(function () { api('/api/ping').catch(function () {}); }, 5000);
+
+  api('/api/menu-list').then(function (r) { menu = r.data; renderMenu(); return refresh(); }).then(function () {
+    if (info.running && TITLES[info.act]) { follow(info.act); return; }
+    show(info.screen);
+    checkDocker();
+  });
+})();
+</script>
+</body>
+</html>

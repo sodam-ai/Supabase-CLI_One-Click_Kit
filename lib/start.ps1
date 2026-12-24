@@ -13,6 +13,7 @@ Set-Location $Root
 
 # 방금 Scoop 으로 설치한 경우에도 supabase 가 인식되도록 PATH 보강
 $env:KIT_FROM_START = '1'   # 시작하기.bat 에서 실행됨을 자식 .bat 에 표시 (직접 실행 안내 숨김)
+$env:KIT_CLASSIC = '1'      # 검은 창 안에서 부르는 .bat 은 대시보드를 다시 띄우지 않음
 $ScoopShims = Join-Path $env:USERPROFILE 'scoop\shims'
 if (Test-Path $ScoopShims) { $env:PATH = "$ScoopShims;$env:PATH" }
 

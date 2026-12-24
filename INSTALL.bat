@@ -1,5 +1,13 @@
 @echo off
 chcp 949 >nul
+if /i "%~1"=="--classic" goto :KIT_CLASSIC_RUN
+if defined KIT_CLASSIC goto :KIT_CLASSIC_RUN
+if defined KIT_FROM_START goto :KIT_CLASSIC_RUN
+if not exist "%~dp0lib\dash_launch.ps1" goto :KIT_CLASSIC_RUN
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0lib\dash_launch.ps1" -Screen install
+if not errorlevel 1 exit /b 0
+:KIT_CLASSIC_RUN
+set "KIT_CLASSIC=1"
 setlocal EnableDelayedExpansion
 title Supabase CLI - One-Click Installer (원클릭 설치)
 
@@ -17,7 +25,7 @@ echo ============================================
 echo   Supabase CLI - One-Click Installer
 echo   원클릭 설치 프로그램
 echo ============================================
-echo   Folder (폴더): %SCRIPT_DIR%
+echo   Folder (폴더): !SCRIPT_DIR!
 echo ============================================
 echo.
 echo   This will install (설치할 항목):
@@ -35,7 +43,8 @@ echo   Scoop 설치 도우미는 관리자 권한에서 설치를 거부할 수 있습니다.
 echo   권장: 이 창을 닫고, 오른쪽 클릭 없이 그냥 더블클릭으로 실행하세요.
 echo.
 set "ADMINGO="
-set /p ADMINGO=그래도 계속할까요? Continue anyway? (Y / N):
+if defined KIT_GUI if "%KIT_GUI_ADMIN_OK%"=="1" set "ADMINGO=Y"
+if not defined KIT_GUI set /p ADMINGO=그래도 계속할까요? Continue anyway? (Y / N):
 if /i not "!ADMINGO!"=="Y" exit /b 1
 :NOT_ADMIN
 echo.
@@ -55,12 +64,13 @@ echo   스쿱은 관리자 권한 없이 쓰는 안전한 설치 도우미입니다.
 echo   Website (웹사이트): https://scoop.sh
 echo.
 set "CONFIRM="
-set /p CONFIRM=Install Scoop now? 지금 스쿱을 설치할까요? (Y=예 / N=아니오):
+if defined KIT_GUI set "CONFIRM=Y"
+if not defined KIT_GUI set /p CONFIRM=Install Scoop now? 지금 스쿱을 설치할까요? (Y=예 / N=아니오):
 if /i "!CONFIRM!" NEQ "Y" (
     echo.
     echo   Cancelled. 취소했습니다. Scoop is needed to install Supabase CLI.
     echo   Install manually ^(직접 설치^): https://scoop.sh
-    pause
+    if not defined KIT_GUI pause
     exit /b 1
 )
 echo.
@@ -84,7 +94,7 @@ if %ERRORLEVEL% NEQ 0 (
     echo   [오류] 설치 후 창을 새로 열어야 할 수 있습니다.
     echo   Close this window, open a new one, run INSTALL.bat again.
     echo   이 창을 닫고 새 창에서 INSTALL.bat 을 다시 실행하세요.
-    pause
+    if not defined KIT_GUI pause
     exit /b 1
 )
 echo   Scoop installed. 스쿱 설치 완료. [OK]
@@ -100,7 +110,7 @@ echo   Git not found. Installing via Scoop... (Git 이 없어 스쿱으로 설치합니다)
 call scoop install git
 if !ERRORLEVEL! NEQ 0 (
     echo   [ERROR] Git install failed. ^(Git 설치 실패^)
-    pause
+    if not defined KIT_GUI pause
     exit /b 1
 )
 :GIT_READY
@@ -126,7 +136,7 @@ if %ERRORLEVEL% NEQ 0 (
     echo.
     echo   [ERROR] Supabase CLI install failed. ^(설치 실패^)
     echo   Try ^(다시 시도^): scoop update ^&^& scoop install supabase
-    pause
+    if not defined KIT_GUI pause
     exit /b 1
 )
 echo.
@@ -145,6 +155,7 @@ echo ============================================
 echo   INSTALL COMPLETE.  설치 성공.
 echo ============================================
 echo.
+if defined KIT_GUI exit /b 0
 echo   다음 순서로 쓰세요:
 echo     1. 이 창은 닫아도 됩니다.
 echo     2. '시작하기.bat' 를 더블클릭하세요.
@@ -153,7 +164,7 @@ echo.
 echo   로컬 개발(supabase start)에는 Docker 가 필요합니다:
 echo   https://www.docker.com/products/docker-desktop/
 echo.
-pause
+if not defined KIT_GUI pause
 exit /b 0
 
 :VERIFY_FAIL
@@ -166,5 +177,5 @@ echo     2. '관리자 권한'으로 실행하지 마세요. Scoop 은 관리자에서 설치를 거부합
 echo     3. 인터넷 연결을 확인하세요. Scoop 과 GitHub 에 접속해야 합니다.
 echo     4. 급하면 Node.js 가 있을 때: npx supabase --help 로도 쓸 수 있습니다.
 echo.
-pause
+if not defined KIT_GUI pause
 exit /b 1
