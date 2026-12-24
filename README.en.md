@@ -140,8 +140,8 @@ Terms can change, so check the [official pricing page](https://supabase.com/pric
 
 ## 5. Download
 
-> ⚠️ **The window (dashboard) was built after the v1.1.0 release.** The v1.1.0 release archive does not contain it.
-> Get the latest `main` files with **method 1** below.
+> The window (dashboard) is included **from v1.2.0**. A `.7z` with only the files you need is on the [latest release](https://github.com/sodam-ai/Supabase-CLI_One-Click_Kit/releases/latest) page (you may need an extractor such as 7-Zip).
+> If you are new, **method 1** below is easier because Windows can extract it by itself.
 
 **Method 1: ZIP file (recommended for first-time users)**
 
@@ -744,7 +744,7 @@ Supabase-CLI_One-Click_Kit/
 Based on the Git history. Click a title to expand it.
 
 <details>
-<summary><b>After v1.1.0, not yet released</b> (2026-12-25)</summary>
+<summary><b>v1.2.0</b> (2026-12-25)</summary>
 
 - Double-clicking a `.bat` file opens a window (dashboard)
 - Fewer typed confirmations; replaced with button confirmations
