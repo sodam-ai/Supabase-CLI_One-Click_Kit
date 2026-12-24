@@ -36,6 +36,9 @@ echo     - Supabase CLI (Scoop package / 스쿱 패키지)
 echo     - Supabase Scoop bucket (저장소)
 echo     - Supabase config folder (설정 폴더 ~/.supabase)
 echo     - npx cache for supabase (npx 캐시, optional)
+set "KIT_DATA_GOES=1"
+if defined KIT_GUI if not "%KIT_UN_DATA%"=="1" set "KIT_DATA_GOES="
+if defined KIT_DATA_GOES echo     - Local DB data of the project in this folder (이 폴더 프로젝트의 로컬 DB 데이터)
 echo.
 echo   This will NOT remove (지우지 않습니다):
 echo     - Scoop itself (스쿱 본체)
@@ -71,6 +74,7 @@ if %ERRORLEVEL% EQU 0 (
     echo   Containers stopped. 컨테이너 중지됨. [OK]
 ) else (
     echo   Supabase CLI not found. Skipping. 없어서 건너뜀. [SKIP]
+    if defined KIT_GUI if "%KIT_UN_DATA%"=="1" echo   [KIT:DATA_SKIPPED] CLI가 없어 로컬 DB 데이터는 지우지 못했습니다.
 )
 echo.
 
@@ -107,7 +111,14 @@ if defined KIT_GUI if "%KIT_UN_CONFIG%"=="1" set "DELCONF=Y"
 if not defined KIT_GUI set /p DELCONF=Delete this folder and tokens? 이 폴더와 토큰을 지울까요? (Y=예 / N=아니오):
 if /i "!DELCONF!" NEQ "Y" goto :SKIP_CONFIG_DEL
 rmdir /s /q "!SUPA_CONFIG!"
+if exist "!SUPA_CONFIG!" goto :CONFIG_DEL_FAILED
 echo   Config folder deleted. 설정 폴더 삭제됨. [OK]
+goto :CONFIG_DONE
+
+:CONFIG_DEL_FAILED
+echo   [WARNING] CONFIG NOT DELETED. 설정 폴더를 다 지우지 못했습니다. 로그인 정보가 남아 있을 수 있습니다.
+echo   다른 창을 모두 닫고 이 폴더를 직접 지워 주세요: !SUPA_CONFIG!
+if defined KIT_GUI echo   [KIT:CONFIG_LEFT]
 goto :CONFIG_DONE
 
 :SKIP_CONFIG_DEL

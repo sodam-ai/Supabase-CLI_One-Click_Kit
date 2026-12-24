@@ -238,7 +238,7 @@ function Handle-Api($ctx, [string]$path, $req) {
             Send-Json $ctx @{ ok = $true }; return
         }
         '/api/unblock' {
-            try { Get-ChildItem -LiteralPath $kit -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue } catch {}
+            Unblock-KitFiles $kit
             Send-Json $ctx @{ ok = $true }; return
         }
         '/api/quit' { $script:quit = $true; Send-Json $ctx @{ ok = $true }; return }

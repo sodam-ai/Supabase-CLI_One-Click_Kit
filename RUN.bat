@@ -19,6 +19,9 @@ set "KIT_REF="
 if /i "%~3"=="--one" set "KIT_ONE=1"
 if /i "%~4"=="--confirmed" set "KIT_CONFIRMED=1"
 if /i "%~4"=="--ref" set "KIT_REF=%~5"
+REM Typed values are passed to the .exe directly: 'call' would parse them a second time (& | < > % ^ break).
+set "SUPA_EXE="
+for %%p in (supabase.exe) do set "SUPA_EXE=%%~$PATH:p"
 title Supabase CLI - Command Center (기능 메뉴)
 
 REM ============================================
@@ -273,11 +276,22 @@ if defined KIT_ONE set "CONFIRM=Y"
 if not defined KIT_ONE set /p CONFIRM=Are you sure you want to logout? 로그아웃 할까요? (Y=예 / N=아니오):
 if /i "!CONFIRM!" NEQ "Y" goto :MAIN_MENU
 echo.
-call supabase logout --yes 2>nul
+call supabase logout --yes
+set "LOGOUT_RC=!ERRORLEVEL!"
 set "TOKEN_FILE=%USERPROFILE%\.supabase\access-token"
 if exist "!TOKEN_FILE!" del "!TOKEN_FILE!"
+if not "!LOGOUT_RC!"=="0" goto :LOGOUT_UNSURE
 echo   Access token removed. 토큰 삭제됨. [OK]
 goto :LOGOUT_DONE
+
+:LOGOUT_UNSURE
+echo.
+echo   [WARNING] LOGOUT NOT CONFIRMED. 로그아웃이 확인되지 않았습니다. 위 메시지를 확인해 주세요.
+echo   이미 로그아웃 상태였을 수 있습니다. 로그인 정보가 남았다면
+echo   윈도우 자격 증명 관리자에서 supabase 항목을 지워 주세요.
+echo.
+if not defined KIT_ONE pause
+goto :MAIN_MENU
 
 :LOGOUT_NO_TOKEN
 echo   No stored token found. Already logged out. (저장된 토큰 없음, 이미 로그아웃됨)
@@ -415,7 +429,8 @@ if "!PROJECT_ID!"=="" (
     goto :MAIN_MENU
 )
 echo.
-call supabase link --project-ref !PROJECT_ID!
+set "PROJECT_ID=!PROJECT_ID:"=!"
+if defined SUPA_EXE ("!SUPA_EXE!" link --project-ref "!PROJECT_ID!") else (call supabase link --project-ref "!PROJECT_ID!")
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -586,7 +601,8 @@ echo.
 set "DIFFNAME="
 set /p DIFFNAME=Migration name (이름, 그냥 Enter 면 보기만):
 if "!DIFFNAME!"=="" goto :F_DB_DIFF_VIEW
-call supabase db diff -f !DIFFNAME!
+set "DIFFNAME=!DIFFNAME:"=!"
+if defined SUPA_EXE ("!SUPA_EXE!" db diff -f "!DIFFNAME!") else (call supabase db diff -f "!DIFFNAME!")
 goto :F_DB_DIFF_DONE
 
 :F_DB_DIFF_VIEW
@@ -654,7 +670,8 @@ if "!MIGNAME!"=="" (
     goto :MAIN_MENU
 )
 echo.
-call supabase migration new !MIGNAME!
+set "MIGNAME=!MIGNAME:"=!"
+if defined SUPA_EXE ("!SUPA_EXE!" migration new "!MIGNAME!") else (call supabase migration new "!MIGNAME!")
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -717,7 +734,8 @@ if "!FUNCNAME!"=="" (
     goto :MAIN_MENU
 )
 echo.
-call supabase functions new !FUNCNAME!
+set "FUNCNAME=!FUNCNAME:"=!"
+if defined SUPA_EXE ("!SUPA_EXE!" functions new "!FUNCNAME!") else (call supabase functions new "!FUNCNAME!")
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -764,7 +782,8 @@ if "!DEPNAME!"=="" (
     if not defined KIT_ONE pause
     goto :MAIN_MENU
 )
-call supabase functions deploy !DEPNAME!
+set "DEPNAME=!DEPNAME:"=!"
+if defined SUPA_EXE ("!SUPA_EXE!" functions deploy "!DEPNAME!") else (call supabase functions deploy "!DEPNAME!")
 
 :F_FUNC_DEPLOY_DONE
 echo.
@@ -805,7 +824,8 @@ if defined KIT_CONFIRMED set "CONFIRM=Y"
 if not defined KIT_CONFIRMED set /p CONFIRM=Are you sure? 정말 삭제할까요? (Y=예 / N=아니오):
 if /i "!CONFIRM!" NEQ "Y" goto :MAIN_MENU
 echo.
-call supabase functions delete !DELFUNC!
+set "DELFUNC=!DELFUNC:"=!"
+if defined SUPA_EXE ("!SUPA_EXE!" functions delete "!DELFUNC!") else (call supabase functions delete "!DELFUNC!")
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -855,7 +875,8 @@ if "!PROJID!"=="" (
     goto :MAIN_MENU
 )
 echo.
-call supabase projects api-keys --remote=!PROJID!
+set "PROJID=!PROJID:"=!"
+if defined SUPA_EXE ("!SUPA_EXE!" projects api-keys "--remote=!PROJID!") else (call supabase projects api-keys "--remote=!PROJID!")
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -893,7 +914,22 @@ if "!SECPAIR!"=="" (
     goto :MAIN_MENU
 )
 echo.
-call supabase secrets set !SECPAIR!
+if not "!SECPAIR:~1020,1!"=="" (
+    echo   [ERROR] TOO LONG. 입력이 너무 길어 잘릴 수 있어 저장하지 않았습니다.
+    echo   Supabase 사이트의 Edge Functions ^> Secrets 에서 설정해 주세요.
+    if not defined KIT_ONE pause
+    goto :MAIN_MENU
+)
+set "SECARG=!SECPAIR:\"=\\"!"
+set "SECARG=!SECARG:"=\"!"
+set "SECTAIL=!SECPAIR!"
+:SEC_TAIL
+if not "!SECTAIL:~-1!"=="\" goto :SEC_SEND
+set "SECARG=!SECARG!\"
+set "SECTAIL=!SECTAIL:~0,-1!"
+goto :SEC_TAIL
+:SEC_SEND
+if defined SUPA_EXE ("!SUPA_EXE!" secrets set "!SECARG!") else (call supabase secrets set "!SECARG!")
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -913,7 +949,8 @@ if "!SECNAME!"=="" (
     goto :MAIN_MENU
 )
 echo.
-call supabase secrets unset !SECNAME!
+set "SECNAME=!SECNAME:"=!"
+if defined SUPA_EXE ("!SUPA_EXE!" secrets unset "!SECNAME!") else (call supabase secrets unset "!SECNAME!")
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -948,7 +985,8 @@ if "!GENID!"=="" (
     if not defined KIT_ONE pause
     goto :MAIN_MENU
 )
-call supabase gen types typescript --remote=!GENID!
+set "GENID=!GENID:"=!"
+if defined SUPA_EXE ("!SUPA_EXE!" gen types typescript "--remote=!GENID!") else (call supabase gen types typescript "--remote=!GENID!")
 
 :F_GEN_TYPES_DONE
 echo.
@@ -976,7 +1014,8 @@ if "!LSPATH!"=="" (
     goto :MAIN_MENU
 )
 echo.
-call supabase storage ls !LSPATH! --remote --experimental
+set "LSPATH=!LSPATH:"=!"
+if defined SUPA_EXE ("!SUPA_EXE!" storage ls "!LSPATH!" --remote --experimental) else (call supabase storage ls "!LSPATH!" --remote --experimental)
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -1003,7 +1042,9 @@ if "!DESTPATH!"=="" (
     goto :MAIN_MENU
 )
 echo.
-call supabase storage cp "!SRCFILE!" "!DESTPATH!" --remote --experimental
+set "SRCFILE=!SRCFILE:"=!"
+set "DESTPATH=!DESTPATH:"=!"
+if defined SUPA_EXE ("!SUPA_EXE!" storage cp "!SRCFILE!" "!DESTPATH!" --remote --experimental) else (call supabase storage cp "!SRCFILE!" "!DESTPATH!" --remote --experimental)
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -1030,7 +1071,9 @@ if "!LOCALFILE!"=="" (
     goto :MAIN_MENU
 )
 echo.
-call supabase storage cp "!REMOTEFILE!" "!LOCALFILE!" --remote --experimental
+set "REMOTEFILE=!REMOTEFILE:"=!"
+set "LOCALFILE=!LOCALFILE:"=!"
+if defined SUPA_EXE ("!SUPA_EXE!" storage cp "!REMOTEFILE!" "!LOCALFILE!" --remote --experimental) else (call supabase storage cp "!REMOTEFILE!" "!LOCALFILE!" --remote --experimental)
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -1115,7 +1158,8 @@ if "!DOMNAME!"=="" (
     if not defined KIT_ONE pause
     goto :MAIN_MENU
 )
-call supabase domains create --custom-hostname !DOMNAME!
+set "DOMNAME=!DOMNAME:"=!"
+    if defined SUPA_EXE ("!SUPA_EXE!" domains create --custom-hostname "!DOMNAME!") else (call supabase domains create --custom-hostname "!DOMNAME!")
 goto :F_DOM_DONE
 
 :F_DOM_ACTIVATE
@@ -1172,7 +1216,7 @@ set "OKGO="
 set /p OKGO=정말 실행할까요? Really run? (Y / N):
 if /i not "!OKGO!"=="Y" goto :MAIN_MENU
 :CUSTOM_RUN
-call supabase !CUSTOMCMD!
+if defined SUPA_EXE ("!SUPA_EXE!" !CUSTOMCMD!) else (call supabase !CUSTOMCMD!)
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU

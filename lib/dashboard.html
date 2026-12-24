@@ -163,7 +163,7 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
     <div><h1>제거하기</h1><p class="sub">Supabase CLI를 지워요. 실행 중인 로컬 Supabase는 꺼지고, Scoop과 Git은 남아요.</p></div>
     <h2>함께 지울 것 (원하는 것만 고르세요)</h2>
     <div class="panel">
-      <label class="check"><input type="checkbox" id="un-data"><span>로컬 DB 데이터 삭제<small>내 컴퓨터의 로컬 데이터베이스 내용이 모두 사라져요. 되돌릴 수 없어요.</small></span></label>
+      <label class="check"><input type="checkbox" id="un-data"><span>로컬 DB 데이터 삭제<small>이 폴더 프로젝트의 로컬 데이터베이스 내용이 사라져요. 되돌릴 수 없어요.</small></span></label>
       <label class="check"><input type="checkbox" id="un-config"><span>로그인 정보 삭제<small>로그아웃하고 로그인 설정 폴더를 지워요.</small></span></label>
       <label class="check"><input type="checkbox" id="un-npx"><span>npx 캐시 정리<small>npx로 받아 둔 supabase 임시 파일만 지워요.</small></span></label>
     </div>
@@ -220,7 +220,7 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
   'use strict';
   var TOKEN = '__KIT_TOKEN__';
   var $ = function (id) { return document.getElementById(id); };
-  var info = null, docker = null, menu = [], screen = 'home', job = null, dlg = null, misses = 0, toastTimer = 0, linkRef = '', linkListed = false;
+  var info = null, docker = null, menu = [], screen = 'home', job = null, dlg = null, misses = 0, toastTimer = 0, linkRef = '', linkListed = false, pending = false, loadNo = 0;
 
   var TITLES = {
     install: ['설치하는 중이에요', '설치를 마쳤어요', '설치를 끝내지 못했어요'],
@@ -235,7 +235,7 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
   var RISK = {
     12: '온라인 구조를 가져오면서 온라인의 마이그레이션 기록이 바뀔 수 있어요.',
     13: '온라인 데이터베이스의 구조가 바뀌어요.',
-    14: '내 컴퓨터의 로컬 DB 데이터가 모두 지워져요.',
+    14: '이 폴더 프로젝트의 로컬 DB 데이터가 모두 지워져요.',
     21: '마이그레이션 파일들이 하나로 합쳐지고 원래 파일은 지워져요.',
     24: '함수가 온라인에 배포되어 바로 적용돼요.',
     26: '온라인의 함수가 삭제돼요.',
@@ -410,9 +410,18 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
   }
 
   // ---------- run in the window
+  function failed() {
+    pending = false;
+    $('toast').textContent = '';
+    if (screen === 'run' && (!job || job.waiting)) { job = null; show('home'); }
+    toast('창과 연결하지 못했어요. 다시 눌러 주세요.');
+  }
   function run(act, extra) {
+    if (pending) { return; }
+    pending = true;
     var body = Object.assign({ act: act }, extra || {});
     api('/api/run', body).then(function (r) {
+      pending = false;
       if (r.code === 200) { follow(act); return; }
       if (screen === 'run') { job = null; show('home'); }
       if (r.data.err === 'busy') {
@@ -420,20 +429,23 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
         return;
       }
       toast(ERR[r.data.err] || '실행하지 못했어요. 창을 닫고 다시 열어 주세요.');
-    });
+    }, failed);
   }
 
   // Docker 가 꺼져 있으면 켜고, 준비되면 이어서 진행합니다.
   function ensureDocker(then, extraNote) {
+    if (pending) { return; }
+    pending = true;
     toast('Docker를 확인하고 있어요...');
     checkDocker().then(function (on) {
       $('toast').textContent = '';
-      if (on) { then(); return; }
-      api('/api/docker-start', {}).then(function (r) {
+      if (on) { pending = false; then(); return; }
+      return api('/api/docker-start', {}).then(function (r) {
+        pending = false;
         if (r.code === 200) { waitDocker(then); return; }
         ask({ title: 'Docker Desktop이 필요해요', body: '설치한 뒤 다시 눌러 주세요. 받기 페이지를 열어 드릴게요.' + (extraNote || ''), yes: '받기 페이지 열기', ok: function () { api('/api/open', { kind: 'docker' }); } });
       });
-    });
+    }).catch(failed);
   }
   function waitDocker(then) {
     var mine = job = { waiting: true }, until = Date.now() + 180000;
@@ -460,12 +472,13 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
   }
 
   function loadProjects() {
-    var list = $('link-list');
+    var list = $('link-list'), mine = ++loadNo;
     linkListed = false;
     list.replaceChildren();
     ['link-login', 'link-site', 'link-again', 'link-typed'].forEach(function (i) { $(i).hidden = true; });
     $('link-sub').textContent = '내 프로젝트 목록을 불러오는 중이에요...';
     api('/api/projects').then(function (r) {
+      if (mine !== loadNo) { return; }
       if (r.code !== 200) {
         var out = info && !info.loggedIn;
         $('link-sub').textContent = out ? '먼저 로그인해 주세요. 로그인한 뒤 이 창으로 돌아오면 목록이 나와요.' : '목록을 읽지 못했어요. 다시 불러오거나 ID를 직접 입력해 주세요.';
@@ -490,6 +503,10 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
         if (p.linked) { b.append(el('span', 'tag win', '연결됨')); }
         list.append(b);
       });
+    }).catch(function () {
+      if (mine !== loadNo) { return; }
+      $('link-sub').textContent = '목록을 불러오지 못했어요. 다시 불러와 주세요.';
+      $('link-again').hidden = false;
     });
   }
   function follow(act) {
@@ -531,6 +548,8 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
     else if (act === 'uninstall' && rc === 3) { note('warn', '로컬 DB 데이터를 지우지 못해 제거를 멈췄어요. Docker Desktop을 켠 뒤 다시 하거나, [로컬 DB 데이터 삭제]를 빼고 제거해 주세요.'); }
     else if (act === 'uninstall' && rc === 2) { note('warn', 'Supabase CLI가 아직 남아 있어요. 다른 방법(npm 등)으로 설치한 경우 직접 지워야 해요.'); }
     else { note('bad', '아래 진행 내용의 마지막 부분을 확인해 주세요.'); }
+    if (mine.text.indexOf('[KIT:CONFIG_LEFT]') >= 0) { note('warn', '설정 폴더를 다 지우지 못했어요. 로그인 정보가 남아 있을 수 있으니 아래 내용의 폴더를 직접 지워 주세요.'); }
+    if (mine.text.indexOf('[KIT:DATA_SKIPPED]') >= 0) { note('warn', 'Supabase CLI를 찾지 못해 로컬 DB 데이터는 지우지 못했어요.'); }
     if (mine.text.indexOf('[KIT:LOGOUT_FAILED]') >= 0) { note('warn', '로그아웃하지 못했어요. 로그인 정보가 남아 있을 수 있어요. 윈도우 자격 증명 관리자에서 supabase 항목을 확인해 주세요.'); }
     if (act === 'link' && !ok) { $('run-menu7').hidden = false; note('info', '비밀번호를 물어보는 프로젝트는 검은 창에서 연결해 주세요.'); }
     refresh().then(function () {
@@ -587,7 +606,7 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
     stop: function () { run('stop'); },
     status: function () { run('status'); },
     stopclean: function () {
-      ask({ title: '로컬 데이터까지 삭제', body: '로컬을 끄고 내 컴퓨터의 로컬 DB 데이터를 모두 지워요. 되돌릴 수 없어요.', yes: '삭제', danger: true, ok: function () { ensureDocker(function () { run('stopclean', { confirm: true }); }); } });
+      ask({ title: '로컬 데이터까지 삭제', body: '로컬을 끄고 이 폴더 프로젝트의 로컬 DB 데이터를 지워요. 되돌릴 수 없어요.', yes: '삭제', danger: true, ok: function () { ensureDocker(function () { run('stopclean', { confirm: true }); }); } });
     },
     install: function () { run('install', { confirm: true, adminOk: !!info.admin }); },
     uninstall: function () {

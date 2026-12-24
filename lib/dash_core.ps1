@@ -173,3 +173,11 @@ function Test-KitDocker([int]$timeoutMs = 8000) {
         return ($p.ExitCode -eq 0)
     } catch { return $false }
 }
+
+# Removes the "downloaded from the internet" mark from the kit's own files only.
+# The kit may sit directly in Downloads or on the Desktop, so never recurse over its folder.
+function Unblock-KitFiles($kit) {
+    $files = @('INSTALL.bat', 'RUN.bat', 'UNINSTALL.bat', '시작하기.bat' | ForEach-Object { Join-Path $kit $_ })
+    $files += @(Get-ChildItem -LiteralPath (Join-Path $kit 'lib') -File -ErrorAction SilentlyContinue | ForEach-Object FullName)
+    foreach ($f in $files) { try { Unblock-File -LiteralPath $f -ErrorAction Stop } catch {} }
+}

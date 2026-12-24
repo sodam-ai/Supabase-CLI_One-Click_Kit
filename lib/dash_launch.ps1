@@ -12,7 +12,7 @@ try {
     $kit = Split-Path -Parent $PSScriptRoot
 
     # 다운로드 차단(Mark of the Web) 해제 - lib\start.ps1 과 같은 동작
-    try { Get-ChildItem -LiteralPath $kit -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue } catch {}
+    Unblock-KitFiles $kit
 
     $browser = Find-KitBrowser
     if (-not $browser) { exit 1 }

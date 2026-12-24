@@ -18,7 +18,12 @@ $ScoopShims = Join-Path $env:USERPROFILE 'scoop\shims'
 if (Test-Path $ScoopShims) { $env:PATH = "$ScoopShims;$env:PATH" }
 
 # 다운로드 차단(Mark of the Web) 자동 해제 — Windows SmartScreen 반복 경고를 줄입니다.
-try { Get-ChildItem -LiteralPath $Root -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue } catch {}
+function Unblock-KitOnly {
+    $files = @('INSTALL.bat', 'RUN.bat', 'UNINSTALL.bat', '시작하기.bat' | ForEach-Object { Join-Path $Root $_ })
+    $files += @(Get-ChildItem -LiteralPath (Join-Path $Root 'lib') -File -ErrorAction SilentlyContinue | ForEach-Object FullName)
+    foreach ($f in $files) { try { Unblock-File -LiteralPath $f -ErrorAction Stop } catch {} }
+}
+Unblock-KitOnly
 
 # ---------- 상태 확인 함수 ----------
 function Test-Supabase {
@@ -135,7 +140,7 @@ function Show-Diagnosis {
             '1' {
                 Write-Host ''
                 Write-Host '  다운로드 차단(Mark of the Web)을 푸는 중...' -ForegroundColor Yellow
-                try { Get-ChildItem -LiteralPath $Root -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue } catch {}
+                Unblock-KitOnly
                 Write-Host '  완료했습니다. 파란 경고가 줄어듭니다.' -ForegroundColor Green
                 Wait-Enter
             }
