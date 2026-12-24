@@ -1,5 +1,13 @@
 @echo off
 chcp 949 >nul
+if /i "%~1"=="--classic" goto :KIT_CLASSIC_RUN
+if defined KIT_CLASSIC goto :KIT_CLASSIC_RUN
+if defined KIT_FROM_START goto :KIT_CLASSIC_RUN
+if not exist "%~dp0lib\dash_launch.ps1" goto :KIT_CLASSIC_RUN
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0lib\dash_launch.ps1" -Screen uninstall
+if not errorlevel 1 exit /b 0
+:KIT_CLASSIC_RUN
+set "KIT_CLASSIC=1"
 setlocal EnableDelayedExpansion
 title Supabase CLI - Safe Uninstaller (안전 제거)
 
@@ -28,6 +36,9 @@ echo     - Supabase CLI (Scoop package / 스쿱 패키지)
 echo     - Supabase Scoop bucket (저장소)
 echo     - Supabase config folder (설정 폴더 ~/.supabase)
 echo     - npx cache for supabase (npx 캐시, optional)
+set "KIT_DATA_GOES=1"
+if defined KIT_GUI if not "%KIT_UN_DATA%"=="1" set "KIT_DATA_GOES="
+if defined KIT_DATA_GOES echo     - Local DB data of the project in this folder (이 폴더 프로젝트의 로컬 DB 데이터)
 echo.
 echo   This will NOT remove (지우지 않습니다):
 echo     - Scoop itself (스쿱 본체)
@@ -37,11 +48,12 @@ echo     - Your project files (내 프로젝트 파일)
 echo.
 
 set "CONFIRM="
-set /p CONFIRM=Do you want to uninstall Supabase CLI? 제거할까요? (Y=예 / N=아니오):
+if defined KIT_GUI set "CONFIRM=Y"
+if not defined KIT_GUI set /p CONFIRM=Do you want to uninstall Supabase CLI? 제거할까요? (Y=예 / N=아니오):
 if /i "!CONFIRM!" NEQ "Y" (
     echo.
     echo   Uninstall cancelled. 제거를 취소했습니다.
-    pause
+    if not defined KIT_GUI pause
     exit /b 0
 )
 
@@ -53,15 +65,27 @@ echo.
 
 REM === Step 1: Stop running containers ===
 echo [Step 1/5] Stopping local containers (if running)... (로컬 컨테이너 중지 중)
+set "STOP_ARGS=--no-backup"
+if defined KIT_GUI if not "%KIT_UN_DATA%"=="1" set "STOP_ARGS="
 where supabase >nul 2>&1
 if %ERRORLEVEL% EQU 0 (
-    call supabase stop --no-backup 2>nul
+    call supabase stop !STOP_ARGS! 2>nul
+    if errorlevel 1 if defined KIT_GUI if "%KIT_UN_DATA%"=="1" goto :KIT_DATA_FAILED
     echo   Containers stopped. 컨테이너 중지됨. [OK]
 ) else (
     echo   Supabase CLI not found. Skipping. 없어서 건너뜀. [SKIP]
+    if defined KIT_GUI if "%KIT_UN_DATA%"=="1" echo   [KIT:DATA_SKIPPED] CLI가 없어 로컬 DB 데이터는 지우지 못했습니다.
 )
 echo.
 
+REM === window only: log out before the CLI is removed ===
+if not defined KIT_GUI goto :KIT_AFTER_LOGOUT
+if not "%KIT_UN_CONFIG%"=="1" goto :KIT_AFTER_LOGOUT
+where supabase >nul 2>&1
+if errorlevel 1 goto :KIT_AFTER_LOGOUT
+call supabase logout --yes 2>nul
+if errorlevel 1 echo   [KIT:LOGOUT_FAILED] 로그아웃하지 못했습니다. 로그인 정보가 남아 있을 수 있습니다.
+:KIT_AFTER_LOGOUT
 REM === Step 2: Uninstall via Scoop ===
 echo [Step 2/5] Removing Supabase CLI via Scoop... (스쿱으로 Supabase 제거 중)
 where scoop >nul 2>&1
@@ -83,10 +107,18 @@ set "SUPA_CONFIG=%USERPROFILE%\.supabase"
 if not exist "!SUPA_CONFIG!" goto :NO_CONFIG_FOLDER
 echo   Found (발견): !SUPA_CONFIG!
 set "DELCONF="
-set /p DELCONF=Delete this folder and tokens? 이 폴더와 토큰을 지울까요? (Y=예 / N=아니오):
+if defined KIT_GUI if "%KIT_UN_CONFIG%"=="1" set "DELCONF=Y"
+if not defined KIT_GUI set /p DELCONF=Delete this folder and tokens? 이 폴더와 토큰을 지울까요? (Y=예 / N=아니오):
 if /i "!DELCONF!" NEQ "Y" goto :SKIP_CONFIG_DEL
 rmdir /s /q "!SUPA_CONFIG!"
+if exist "!SUPA_CONFIG!" goto :CONFIG_DEL_FAILED
 echo   Config folder deleted. 설정 폴더 삭제됨. [OK]
+goto :CONFIG_DONE
+
+:CONFIG_DEL_FAILED
+echo   [WARNING] CONFIG NOT DELETED. 설정 폴더를 다 지우지 못했습니다. 로그인 정보가 남아 있을 수 있습니다.
+echo   다른 창을 모두 닫고 이 폴더를 직접 지워 주세요: !SUPA_CONFIG!
+if defined KIT_GUI echo   [KIT:CONFIG_LEFT]
 goto :CONFIG_DONE
 
 :SKIP_CONFIG_DEL
@@ -119,7 +151,8 @@ set "NPX_CACHE=%LOCALAPPDATA%\npm-cache\_npx"
 if not exist "!NPX_CACHE!" goto :NO_NPX_CACHE
 echo   Found npx cache (발견): !NPX_CACHE!
 set "DELNPX="
-set /p DELNPX=Clean npx supabase cache? npx 캐시를 정리할까요? (Y=예 / N=아니오):
+if defined KIT_GUI if "%KIT_UN_NPX%"=="1" set "DELNPX=Y"
+if not defined KIT_GUI set /p DELNPX=Clean npx supabase cache? npx 캐시를 정리할까요? (Y=예 / N=아니오):
 if /i "!DELNPX!" NEQ "Y" goto :SKIP_NPX_CACHE
 REM === Search and delete supabase-related npx cache dirs ===
 for /d %%d in ("!NPX_CACHE!\*") do (
@@ -172,5 +205,15 @@ echo.
 echo   To also remove Docker images (도커 이미지까지 지우려면):
 echo     docker system prune -a
 echo.
-pause
+if not defined KIT_GUI goto :KIT_END
+where supabase >nul 2>&1
+if not errorlevel 1 exit /b 2
+:KIT_END
+if not defined KIT_GUI pause
 exit /b 0
+
+:KIT_DATA_FAILED
+echo.
+echo   [KIT:DATA_FAILED] 로컬 DB 데이터를 지우지 못해 제거를 멈췄습니다. CLI와 설정은 그대로입니다.
+echo   Docker Desktop 을 켠 뒤 다시 하거나, '로컬 DB 데이터 삭제' 를 빼고 제거하세요.
+exit /b 3

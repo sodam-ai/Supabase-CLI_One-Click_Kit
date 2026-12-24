@@ -1,0 +1,116 @@
+﻿$ErrorActionPreference = 'Stop'
+$kit = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+. "$kit\lib\dash_core.ps1"
+$script:fail = 0; $script:pass = 0
+function Assert($cond, $name) { if ($cond) { $script:pass++ } else { $script:fail++; Write-Host "FAIL $name" } }
+
+$sb = 'C:\fake\supabase.exe'
+$ref = 'abcdefghijklmnopqrst'
+
+# --- run specs
+$s = Get-KitRunSpec 'link' @{ref=$ref} $kit $sb
+Assert ($s.args -eq "link --project-ref $ref" -and $s.target -eq $sb) 'link spec'
+foreach ($bad in 'abc','abcdefghijklmnopqrs & calc',"abcdefghijklmnopqrst`n",'ABCDEFGHIJKLMNOPQRST','') {
+  Assert ((Get-KitRunSpec 'link' @{ref=$bad} $kit $sb).error -eq 'ref') "bad ref [$bad]"
+}
+Assert ((Get-KitRunSpec 'rm' @{} $kit $sb).error -eq 'act') 'unknown act'
+foreach ($a in 'install','uninstall','stopclean') {
+  Assert ((Get-KitRunSpec $a @{} $kit $sb).error -eq 'confirm') "$a needs confirm"
+  Assert ((Get-KitRunSpec $a @{confirm='false'} $kit $sb).error -eq 'confirm') "$a confirm must be boolean true"
+}
+foreach ($a in 'init','link','start','stop','status','stopclean') {
+  Assert ((Get-KitRunSpec $a @{ref=$ref; confirm=$true} $kit $null).error -eq 'notinstalled') "$a without supabase"
+}
+foreach ($p in @(@('init','init'),@('start','start'),@('stop','stop'),@('status','status'))) {
+  Assert ((Get-KitRunSpec $p[0] @{} $kit $sb).args -eq $p[1]) "$($p[0]) args"
+}
+Assert ((Get-KitRunSpec 'stopclean' @{confirm=$true} $kit $sb).args -eq 'stop --no-backup') 'stopclean args'
+$i = Get-KitRunSpec 'install' @{confirm=$true} $kit $null
+Assert ($i.target -eq "$kit\INSTALL.bat" -and $i.env.KIT_GUI -eq '1' -and $i.env.KIT_GUI_ADMIN_OK -eq '0') 'install spec'
+Assert ((Get-KitRunSpec 'install' @{confirm=$true; adminOk=$true} $kit $null).env.KIT_GUI_ADMIN_OK -eq '1') 'install adminOk'
+$u = Get-KitRunSpec 'uninstall' @{confirm=$true} $kit $null
+Assert ($u.target -eq "$kit\UNINSTALL.bat" -and $u.env.KIT_UN_DATA -eq '0' -and $u.env.KIT_UN_CONFIG -eq '0' -and $u.env.KIT_UN_NPX -eq '0') 'uninstall defaults keep data'
+$u = Get-KitRunSpec 'uninstall' @{confirm=$true; data=$true; config=$true; npx=$true} $kit $null
+Assert ($u.env.KIT_UN_DATA -eq '1' -and $u.env.KIT_UN_CONFIG -eq '1' -and $u.env.KIT_UN_NPX -eq '1') 'uninstall all ticked'
+Assert ($u.env.KIT_CLASSIC -eq '1' -and $u.env.NO_COLOR -eq '1' -and (Get-KitRunSpec 'init' @{} $kit $sb).env.KIT_CLASSIC -eq '1') 'common env'
+Assert ($null -eq (Get-KitRunSpec 'init' @{} $kit $sb).env.KIT_GUI) 'supabase acts are not gui bats'
+
+# --- menu matches RUN.bat
+$run = [IO.File]::ReadAllText("$kit\RUN.bat", [Text.Encoding]::GetEncoding(949))
+$fromBat = [regex]::Matches($run, 'if "!CHOICE!"=="(\d+)" goto') | ForEach-Object { [int]$_.Groups[1].Value } | Where-Object { $_ -gt 0 }
+$menu = @(Get-KitMenu)
+Assert ($menu.Count -eq 41 -and (($menu | ForEach-Object { $_.n }) -join ',') -eq ($fromBat -join ',')) 'menu numbers equal RUN.bat dispatch'
+Assert (((($menu | Where-Object { $_.risk }) | ForEach-Object { $_.n }) -join ',') -eq '12,13,14,21,24,26,31,32,39') 'risk numbers (41 is confirmed in the console only)'
+Assert ((($menu | Where-Object { $_.screen } | ForEach-Object { "$($_.n)=$($_.screen)" }) -join ',') -eq '6=init,7=link,9=start,10=stop,11=status') 'screen mapping'
+Assert (@($menu | Where-Object { -not $_.name -or -not $_.group }).Count -eq 0) 'every item has name and group'
+
+# --- mixed encodings and colour codes
+$esc = [string][char]27
+$b = [byte[]]([Text.Encoding]::GetEncoding(949).GetBytes("설치 성공`r`n") + [Text.Encoding]::UTF8.GetBytes("$esc[32m로컬$esc[0m"))
+Assert ((Convert-KitLogBytes $b) -eq "설치 성공`n로컬") 'mixed cp949 and utf8, ansi removed'
+Assert ((Convert-KitLogBytes ([Text.Encoding]::UTF8.GetBytes("10%`r50%`r100%`n"))) -eq "100%`n") 'progress shows last part'
+Assert ((Convert-KitLogBytes ([byte[]]@())) -eq '') 'empty log'
+
+# --- status (fake profile and kit dir)
+$tmp = Join-Path $env:TEMP ('kitcore-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Force "$tmp\home\.supabase", "$tmp\kit\supabase", "$tmp\empty" | Out-Null
+$oldProfile = $env:USERPROFILE; $oldPath = $env:PATH
+try {
+  $env:USERPROFILE = "$tmp\home"; $env:PATH = "$env:SystemRoot\System32"
+  $st = Get-KitStatus "$tmp\kit"
+  Assert (-not $st.installed -and -not $st.project -and -not $st.scoop) 'nothing installed, no project'
+  Set-Content "$tmp\kit\supabase\config.jsonc" '{}'; Set-Content "$tmp\home\.supabase\access-token" 'x'
+  Set-Content "$tmp\empty\supabase.cmd" '@echo 9.9.9'
+  $env:PATH = "$tmp\empty;$env:SystemRoot\System32"
+  $st = Get-KitStatus "$tmp\kit"
+  Assert ($st.installed -and $st.version -eq '9.9.9' -and $st.loggedIn -and $st.project) 'installed, logged in, project'
+  Assert (-not (Test-KitDocker 3000)) 'no docker on path'
+} finally { $env:USERPROFILE = $oldProfile; $env:PATH = $oldPath }
+
+$saved = @{}; foreach ($n in 'ProgramFiles','ProgramFiles(x86)','LOCALAPPDATA') { $saved[$n] = [Environment]::GetEnvironmentVariable($n); [Environment]::SetEnvironmentVariable($n, "$tmp\empty") }
+try { Assert ($null -eq (Find-KitBrowser)) 'no browser found' }
+finally { foreach ($n in $saved.Keys) { [Environment]::SetEnvironmentVariable($n, $saved[$n]) } }
+
+# --- when the server may close
+$t = Get-Date
+Assert (-not (Test-KitIdleExit $t $t.AddHours(-1) $null $false)) 'window open: silence never closes it'
+Assert (Test-KitIdleExit $t $t.AddSeconds(-20) $null $true) 'browser gone and silent -> close'
+Assert (-not (Test-KitIdleExit $t $t.AddSeconds(-5) $null $true)) 'browser launcher gone but page alive'
+Assert (Test-KitIdleExit $t $t $t.AddSeconds(-7) $false) 'window said bye'
+Assert (-not (Test-KitIdleExit $t $t $t.AddSeconds(-3) $false)) 'bye grace for reload'
+Assert ((Get-KitPingBase $t $t.AddMinutes(-10) $t.AddMinutes(-10)) -eq $t) 'PC slept: restart the clock'
+Assert ((Get-KitPingBase $t $t.AddSeconds(-1) $t.AddSeconds(-30)) -eq $t.AddSeconds(-30)) 'no jump: keep last ping'
+
+# --- where Docker Desktop is
+foreach ($d in "$tmp\dd\resources\bin", "$tmp\pf\Docker\Docker", "$tmp\none") { New-Item -ItemType Directory -Force $d | Out-Null }
+foreach ($f in "$tmp\dd\resources\bin\docker.exe", "$tmp\dd\Docker Desktop.exe", "$tmp\pf\Docker\Docker\Docker Desktop.exe") { Set-Content -LiteralPath $f 'x' }
+Assert ((Find-KitDockerDesktop "$tmp\dd\resources\bin\docker.exe" @("$tmp\pf")) -eq "$tmp\dd\Docker Desktop.exe") 'found next to the docker command'
+Assert ((Find-KitDockerDesktop $null @("$tmp\none", "$tmp\pf")) -eq "$tmp\pf\Docker\Docker\Docker Desktop.exe") 'found under Program Files'
+Assert ($null -eq (Find-KitDockerDesktop $null @("$tmp\none"))) 'not installed'
+
+# --- project list from the CLI
+$json = '{"projects":[{"ref":"abcdefghijklmnopqrst","name":"a","region":"r","status":"s","linked":true,"database":{"host":"h"}},{"ref":"bad & calc","name":"b"}],"message":""}'
+$p = ConvertFrom-KitProjects "$json`nA new version of Supabase CLI is available: v9"
+Assert ($p.Count -eq 1 -and $p[0].ref -eq $ref -and $p[0].name -eq 'a' -and $p[0].linked) 'parses, drops bad ids'
+Assert (-not $p[0].PSObject.Properties['database']) 'keeps only what the page needs'
+$p = ConvertFrom-KitProjects '{"projects":[],"message":""}'
+Assert ($null -ne $p -and $p.Count -eq 0) 'no projects is an empty list'
+Assert ($null -eq (ConvertFrom-KitProjects 'Access token not provided.')) 'unreadable -> null'
+
+# --- removing the download block touches the kit's own files only
+$d = Join-Path $env:TEMP ('kitcore-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Force "$d\lib", "$d\photos" | Out-Null
+$mine = 'INSTALL.bat', 'RUN.bat', 'UNINSTALL.bat', '시작하기.bat', 'lib\start.ps1', 'lib\dashboard.html'
+$others = 'setup-from-elsewhere.exe', 'photos\a.bat'
+foreach ($f in $mine + $others) { Set-Content -LiteralPath "$d\$f" 'x'; Set-Content -LiteralPath "$d\$f" -Stream Zone.Identifier "[ZoneTransfer]`r`nZoneId=3" }
+function Blocked($f) { [bool](Get-Item -LiteralPath "$d\$f" -Stream Zone.Identifier -ErrorAction SilentlyContinue) }
+if (Get-Command Unblock-KitFiles -ErrorAction SilentlyContinue) { Unblock-KitFiles $d }
+Assert (@($mine | Where-Object { Blocked $_ }).Count -eq 0) 'kit files are unblocked'
+Assert (@($others | Where-Object { Blocked $_ }).Count -eq 2) 'unrelated files in the same folder stay blocked'
+foreach ($f in 'start.ps1', 'dash_launch.ps1', 'dash_server.ps1') {
+    Assert (-not ([IO.File]::ReadAllText((Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\$f")) -match '-Recurse[^\r\n]*Unblock-File')) "$f does not unblock the whole folder"
+}
+Remove-Item -LiteralPath $d -Recurse -Force
+
+Write-Host "pass=$($script:pass) fail=$($script:fail)"
+if ($script:fail) { exit 1 }

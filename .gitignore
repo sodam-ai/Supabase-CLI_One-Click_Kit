@@ -27,5 +27,10 @@ desktop.ini
 .complexity-log.md
 
 # 사용자가 만든 Supabase 프로젝트 산출물(키트에 포함하지 않음)
-supabase/.temp/
-supabase/.branches/
+# 키트 폴더에서 [새 프로젝트]를 누르면 여기에 supabase/ 가 생깁니다. 설정·함수·마이그레이션은 개인 자료입니다.
+supabase/
+
+# 비밀값 파일
+.env
+.env.*
+!.env.example
