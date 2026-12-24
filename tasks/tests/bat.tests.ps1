@@ -58,7 +58,9 @@ function Compare-Classic($bat, $stdin, $name) {
     $b = Invoke-Bat2 $new $bat '--classic' @{} $stdin
     Assert (-not $a.timedOut -and -not $b.timedOut) "$name finishes"
     Assert ((@($a.calls) -join '|') -eq (@($b.calls) -join '|')) "$name same commands: [$($a.calls -join '|')] vs [$($b.calls -join '|')]"
-    Assert ($a.out.Replace($old.base, '<b>') -eq $b.out.Replace($new.base, '<b>')) "$name same screen"
+    # one intentional addition since origin/main: the uninstall list now names the local DB data
+    $now = [regex]::Replace($b.out, '(?m)^.*- Local DB data of the project in this folder.*\r?\n', '')
+    Assert ($a.out.Replace($old.base, '<b>') -eq $now.Replace($new.base, '<b>')) "$name same screen"
 }
 Compare-Classic 'RUN.bat' "7`r`nabcdefghijklmnopqrst`r`n`r`n0`r`n0`r`n0`r`n" 'menu 7 link'
 Compare-Classic 'UNINSTALL.bat' "Y`r`nN`r`nN`r`n`r`n" 'uninstall'
@@ -124,6 +126,35 @@ Assert (-not (Has $r 'scoop uninstall supabase') -and -not ($r.calls -match 'log
 $r = Invoke-Bat2 $sb 'UNINSTALL.bat' '' (With $gui @{ KIT_UN_DATA = '0'; KIT_UN_CONFIG = '0'; KIT_UN_NPX = '0'; FAKE_REMOVE = '1'; FAKE_STOPFAIL = '1' })
 Assert ((Has $r 'scoop uninstall supabase') -and $r.rc -eq 0) 'keeping data: a failed stop does not block uninstall'
 
+# --- the black-window uninstall says that local DB data goes too
+$sb = New-KitSandbox
+$r = Invoke-Bat2 $sb 'UNINSTALL.bat' '--classic' @{} "N`r`n`r`n"
+Assert ($r.out -match 'Local DB data') 'classic uninstall lists local DB data under what is removed'
+$r = Invoke-Bat2 $sb 'UNINSTALL.bat' '' (With $gui @{ KIT_UN_DATA = '0' }) 
+Assert ($r.out -notmatch 'Local DB data') 'window uninstall with data kept does not claim it is removed'
+
+# --- window uninstall: data was chosen but there is no CLI to delete it with
+$sb = New-KitSandbox
+Remove-Item "$($sb.fakes)\supabase.exe"
+$r = Invoke-Bat2 $sb 'UNINSTALL.bat' '' (With $gui @{ KIT_UN_DATA = '1'; KIT_UN_CONFIG = '0'; KIT_UN_NPX = '0' })
+Assert ($r.out -match '\[KIT:DATA_SKIPPED\]') 'skipped data delete is reported, not silently counted as done'
+
+# --- logout that fails is not reported as success
+$sb = New-KitSandbox
+Assert-Isolated $sb
+$r = Invoke-Bat2 $sb 'RUN.bat' '--menu 2 --one' @{ FAKE_LOGOUTFAIL = '1' }
+Assert ($r.out -notmatch 'You are now logged out' -and $r.out -match 'LOGOUT NOT CONFIRMED') 'failed logout is reported'
+$r = Invoke-Bat2 $sb 'RUN.bat' '--menu 2 --one'
+Assert ($r.out -match 'You are now logged out') 'successful logout message unchanged'
+
+# --- config folder that cannot be removed is not reported as removed
+$sb = New-KitSandbox
+Assert-Isolated $sb
+$lock = [IO.File]::Open("$($sb.home)\.supabase\access-token", 'Create', 'ReadWrite', 'None')
+try { $r = Invoke-Bat2 $sb 'UNINSTALL.bat' '' (With $gui @{ KIT_UN_DATA = '0'; KIT_UN_CONFIG = '1'; KIT_UN_NPX = '0'; FAKE_REMOVE = '1' }) }
+finally { $lock.Close() }
+Assert ($r.out -notmatch 'Config folder deleted' -and $r.out -match '\[KIT:CONFIG_LEFT\]') 'a config folder that stays is reported, not counted as deleted'
+
 # --- file format
 foreach ($f in 'INSTALL.bat', 'RUN.bat', 'UNINSTALL.bat', '시작하기.bat') {
     $b = [IO.File]::ReadAllBytes("$script:KitRoot\$f"); $s = [Text.Encoding]::GetEncoding(28591).GetString($b)
@@ -132,4 +163,35 @@ foreach ($f in 'INSTALL.bat', 'RUN.bat', 'UNINSTALL.bat', '시작하기.bat') {
     $enc = $(if ($f -eq '시작하기.bat') { New-Object Text.UTF8Encoding($false, $true) } else { [Text.Encoding]::GetEncoding(949) })
     Assert ([Convert]::ToBase64String($enc.GetBytes($enc.GetString($b))) -eq [Convert]::ToBase64String($b)) "$f keeps its encoding"
 }
+# ---- typed values reach the CLI exactly as typed (no second parsing by 'call')
+$sb = New-KitSandbox
+Assert-Isolated $sb
+function Sent($menu, [string[]]$typed) {
+    $argv = "$($sb.base)\argv.txt"; Remove-Item $argv -ErrorAction SilentlyContinue
+    $r = Invoke-Bat2 $sb 'RUN.bat' "--menu $menu --one" @{ KIT_FAKE_ARGV = $argv } (($typed -join "`r`n") + "`r`n")
+    return @{ sent = $(if (Test-Path $argv) { [IO.File]::ReadAllText($argv).Trim() } else { '' }); out = $r.out }
+}
+foreach ($v in 'PASS=abc&def', 'PASS=a|b', 'PASS=a<b>c', 'PASS=a%b%c', 'PASS=a^b!c', 'PASS=a"b', 'PASS=two words', 'PASS=end\', 'X=1&echo INJECTED', '비밀=값') {
+    $s = Sent 31 @($v)
+    Assert ($s.sent -eq "[secrets][set][$v]") "secret value arrives unchanged: $v (got $($s.sent))"
+}
+$s = Sent 31 @('K=' + ('a' * 1500))
+Assert ($s.sent -eq '' -and $s.out -match 'TOO LONG') 'a value longer than the input box is refused, not cut'
+$s = Sent 35 @('"C:\my files\a (1).txt"', 'ss:///b/a (1).txt')
+Assert ($s.sent -eq '[storage][cp][C:\my files\a (1).txt][ss:///b/a (1).txt][--remote][--experimental]') "a dragged-in quoted path stays one value (got $($s.sent))"
+$s = Sent 35 @('C:\R&D\100%done^.txt', 'ss:///b/a.txt')
+Assert ($s.sent -eq '[storage][cp][C:\R&D\100%done^.txt][ss:///b/a.txt][--remote][--experimental]') "a path with & % ^ is unchanged (got $($s.sent))"
+$s = Sent 34 @('ss:///my bucket')
+Assert ($s.sent -eq '[storage][ls][ss:///my bucket][--remote][--experimental]') "storage list path with a space (got $($s.sent))"
+$s = Sent 18 @('a&b')
+Assert ($s.sent -eq '[migration][new][a&b]') "a bad name reaches the CLI so it can report it (got $($s.sent))"
+$s = Sent 29 @('abcdefghijklmnopqrst')
+Assert ($s.sent -eq '[projects][api-keys][--remote=abcdefghijklmnopqrst]') "normal project id unchanged (got $($s.sent))"
+$s = Sent 31 @('J={\"a\":1}')
+Assert ($s.sent -eq '[secrets][set][J={\"a\":1}]') "backslash-quote in a secret is unchanged (got $($s.sent))"
+$s = Sent 41 @('secrets set "A=two words" B=%x%', 'Y')
+Assert ($s.sent -eq '[secrets][set][A=two words][B=%x%]') "custom command keeps the typed quoting (got $($s.sent))"
+$s = Sent 26 @('my-func', 'Y')
+Assert ($s.sent -eq '[functions][delete][my-func]') "normal function name unchanged (got $($s.sent))"
+
 Complete-Tests

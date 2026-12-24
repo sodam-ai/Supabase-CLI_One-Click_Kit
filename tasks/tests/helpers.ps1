@@ -27,6 +27,12 @@ public class Fake {
       }
       Thread.Sleep(600000); return 0;
     }
+    var argv = Env("KIT_FAKE_ARGV");
+    if (argv != "" && name == "supabase" && all != "--version") {
+      var parts = new System.Text.StringBuilder();
+      foreach (var x in a) parts.Append('[').Append(x).Append(']');
+      File.AppendAllText(argv, parts + "\r\n", new System.Text.UTF8Encoding(false));
+    }
     var log = Env("KIT_FAKE_LOG");
     for (int i = 0; log != "" && i < 50; i++) {
       try { File.AppendAllText(log, name + " " + all + "\r\n"); break; } catch (IOException) { Thread.Sleep(20); }
@@ -35,6 +41,7 @@ public class Fake {
     if (name == "docker desktop") { File.WriteAllText(Env("FAKE_DOCKER_UP"), "1"); return 0; }
     if (name == "supabase") {
       if (all.StartsWith("stop") && Env("FAKE_STOPFAIL") == "1") return 1;
+      if (all.StartsWith("logout") && Env("FAKE_LOGOUTFAIL") == "1") { Console.Error.WriteLine("fake: could not delete the token"); return 1; }
       if (all == "projects list --output-format json") {
         if (Env("FAKE_PROJECTS") == "fail") return 1;
         if (Env("FAKE_PROJECTS") == "empty") { Console.WriteLine("{\"projects\":[],\"message\":\"\"}"); return 0; }

@@ -97,5 +97,20 @@ $p = ConvertFrom-KitProjects '{"projects":[],"message":""}'
 Assert ($null -ne $p -and $p.Count -eq 0) 'no projects is an empty list'
 Assert ($null -eq (ConvertFrom-KitProjects 'Access token not provided.')) 'unreadable -> null'
 
+# --- removing the download block touches the kit's own files only
+$d = Join-Path $env:TEMP ('kitcore-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Force "$d\lib", "$d\photos" | Out-Null
+$mine = 'INSTALL.bat', 'RUN.bat', 'UNINSTALL.bat', '시작하기.bat', 'lib\start.ps1', 'lib\dashboard.html'
+$others = 'setup-from-elsewhere.exe', 'photos\a.bat'
+foreach ($f in $mine + $others) { Set-Content -LiteralPath "$d\$f" 'x'; Set-Content -LiteralPath "$d\$f" -Stream Zone.Identifier "[ZoneTransfer]`r`nZoneId=3" }
+function Blocked($f) { [bool](Get-Item -LiteralPath "$d\$f" -Stream Zone.Identifier -ErrorAction SilentlyContinue) }
+if (Get-Command Unblock-KitFiles -ErrorAction SilentlyContinue) { Unblock-KitFiles $d }
+Assert (@($mine | Where-Object { Blocked $_ }).Count -eq 0) 'kit files are unblocked'
+Assert (@($others | Where-Object { Blocked $_ }).Count -eq 2) 'unrelated files in the same folder stay blocked'
+foreach ($f in 'start.ps1', 'dash_launch.ps1', 'dash_server.ps1') {
+    Assert (-not ([IO.File]::ReadAllText((Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "lib\$f")) -match '-Recurse[^\r\n]*Unblock-File')) "$f does not unblock the whole folder"
+}
+Remove-Item -LiteralPath $d -Recurse -Force
+
 Write-Host "pass=$($script:pass) fail=$($script:fail)"
 if ($script:fail) { exit 1 }
