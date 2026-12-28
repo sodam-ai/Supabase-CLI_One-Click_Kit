@@ -20,6 +20,27 @@ set "SCRIPT_DIR=%~dp0"
 set "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
 cd /d "%SCRIPT_DIR%"
 
+REM === 내 작업 폴더: 따로 골랐으면 그 프로젝트의 로컬 DB를 대상으로 합니다 ===
+set "KIT_PICKED="
+set "KIT_WORK_FILE=%LOCALAPPDATA%\SoDamSupabaseKit\workdir.txt"
+if exist "!KIT_WORK_FILE!" set /p KIT_PICKED=<"!KIT_WORK_FILE!"
+if not defined KIT_PICKED goto :KIT_WORK_READY
+if exist "!KIT_PICKED!\" goto :KIT_WORK_ENTER
+echo.
+echo   [멈춤] 고른 작업 폴더를 찾을 수 없습니다: !KIT_PICKED!
+echo   그 폴더의 로컬 DB를 확인할 수 없어 아무것도 지우지 않았습니다. 폴더를 제자리에
+echo   두거나 '시작하기.bat' 창에서 작업 폴더를 다시 고른 뒤 실행해 주세요.
+if not defined KIT_GUI pause
+exit /b 1
+
+:KIT_WORK_ENTER
+REM 작업 폴더에 같은 이름의 파일(supabase.bat 등)이 있어도 그것을 실행하지 않습니다.
+set "NoDefaultCurrentDirectoryInExePath=1"
+cd /d "!KIT_PICKED!"
+set "SUPABASE_WORKDIR=!KIT_PICKED!"
+
+:KIT_WORK_READY
+
 if not defined KIT_FROM_START (
     echo.
     echo   [TIP] 보통은 '시작하기.bat' 에서 8번 '제거' 를 누르는 게 더 쉽습니다.
@@ -39,6 +60,7 @@ echo     - npx cache for supabase (npx 캐시, optional)
 set "KIT_DATA_GOES=1"
 if defined KIT_GUI if not "%KIT_UN_DATA%"=="1" set "KIT_DATA_GOES="
 if defined KIT_DATA_GOES echo     - Local DB data of the project in this folder (이 폴더 프로젝트의 로컬 DB 데이터)
+if defined KIT_DATA_GOES if defined KIT_PICKED echo       Folder (작업 폴더): !KIT_PICKED!
 echo.
 echo   This will NOT remove (지우지 않습니다):
 echo     - Scoop itself (스쿱 본체)
@@ -86,6 +108,7 @@ if errorlevel 1 goto :KIT_AFTER_LOGOUT
 call supabase logout --yes 2>nul
 if errorlevel 1 echo   [KIT:LOGOUT_FAILED] 로그아웃하지 못했습니다. 로그인 정보가 남아 있을 수 있습니다.
 :KIT_AFTER_LOGOUT
+cd /d "%SCRIPT_DIR%"
 REM === Step 2: Uninstall via Scoop ===
 echo [Step 2/5] Removing Supabase CLI via Scoop... (스쿱으로 Supabase 제거 중)
 where scoop >nul 2>&1
@@ -202,8 +225,9 @@ echo.
 echo   NOT removed (안 지운 것):
 echo     - Scoop, Git, Docker, your project files (내 프로젝트 파일)
 echo.
-echo   To also remove Docker images (도커 이미지까지 지우려면):
-echo     docker system prune -a
+echo   Docker images are kept. 도커 이미지는 남겨 둡니다.
+echo     지우려면 Docker Desktop ^> Images 에서 이름에 supabase 가 들어간 것만 지우세요.
+echo     (한꺼번에 지우는 명령은 다른 작업의 것까지 지우니 쓰지 마세요.)
 echo.
 if not defined KIT_GUI goto :KIT_END
 where supabase >nul 2>&1

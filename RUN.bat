@@ -19,6 +19,12 @@ set "KIT_REF="
 if /i "%~3"=="--one" set "KIT_ONE=1"
 if /i "%~4"=="--confirmed" set "KIT_CONFIRMED=1"
 if /i "%~4"=="--ref" set "KIT_REF=%~5"
+if /i "%~5"=="--ref" set "KIT_REF=%~6"
+REM 창에서 열면 화면에 보여 준 그 프로젝트를 못박습니다. 직접 쓸 때는 지금까지와 같습니다.
+set "KIT_AT=--remote"
+set "KIT_ON="
+if defined KIT_REF set "KIT_AT=--remote=!KIT_REF!"
+if defined KIT_REF set "KIT_ON=--remote=!KIT_REF!"
 REM Typed values are passed to the .exe directly: 'call' would parse them a second time (& | < > % ^ break).
 set "SUPA_EXE="
 for %%p in (supabase.exe) do set "SUPA_EXE=%%~$PATH:p"
@@ -96,6 +102,28 @@ if !ERRORLEVEL! EQU 0 set "SUPA_OK=1"
 goto :eof
 
 :HAVE_SUPA
+REM === 내 작업 폴더: 대시보드에서 따로 골랐으면 그 폴더에서 실행합니다(고르지 않았으면 키트 폴더) ===
+set "KIT_WORK=%SCRIPT_DIR%"
+set "KIT_PICKED="
+set "KIT_WORK_FILE=%LOCALAPPDATA%\SoDamSupabaseKit\workdir.txt"
+if exist "!KIT_WORK_FILE!" set /p KIT_PICKED=<"!KIT_WORK_FILE!"
+if not defined KIT_PICKED goto :KIT_WORK_READY
+if exist "!KIT_PICKED!\" goto :KIT_WORK_ENTER
+echo.
+echo   [멈춤] 고른 작업 폴더를 찾을 수 없습니다: !KIT_PICKED!
+echo   다른 폴더에서 대신 실행하지 않았습니다. 폴더를 제자리에 두거나
+echo   '시작하기.bat' 창에서 작업 폴더를 다시 골라 주세요.
+pause
+exit /b 1
+
+:KIT_WORK_ENTER
+REM 작업 폴더에 같은 이름의 파일(supabase.bat 등)이 있어도 그것을 실행하지 않습니다.
+set "NoDefaultCurrentDirectoryInExePath=1"
+cd /d "!KIT_PICKED!"
+set "SUPABASE_WORKDIR=!KIT_PICKED!"
+set "KIT_WORK=!KIT_PICKED!"
+
+:KIT_WORK_READY
 REM === Get version for display ===
 set "SUPA_VER=unknown"
 for /f "tokens=*" %%v in ('supabase --version 2^>nul') do set "SUPA_VER=%%v"
@@ -113,7 +141,7 @@ echo ============================================
 echo   Supabase CLI - Command Center (기능 메뉴)
 echo ============================================
 echo   Version (버전): !SUPA_VER!
-echo   Folder  (폴더): !SCRIPT_DIR!
+echo   Folder  (폴더): !KIT_WORK!
 echo ============================================
 if "!SUPA_VER:~0,2!"=="2." echo   [안내] 이 메뉴는 3.x 기준입니다. 2.x 에서는 온라인 DB 메뉴가 안 될 수 있으니 4번으로 업데이트하세요.
 echo.
@@ -127,7 +155,7 @@ echo    4. 최신으로 업데이트 (Update CLI to latest)
 echo    5. 전체 서비스 버전 (Show All Service Versions)
 echo.
 echo   --- 프로젝트 설정 (Project Setup) ---
-echo    6. 새 프로젝트 만들기 (Init New Project)
+echo    6. 이 폴더 준비하기 (Init - local setup)
 echo    7. 온라인 프로젝트 연결 (Link to Remote Project)
 echo    8. 템플릿으로 시작 (Bootstrap from Template)
 echo.
@@ -147,7 +175,7 @@ echo.
 echo   --- 마이그레이션 (Migrations) ---
 echo   18. 새로 만들기 (Create New Migration)
 echo   19. 목록 보기 (List All Migrations)
-echo   20. 대기분 적용 (Apply Pending Migrations)
+echo   20. 내 컴퓨터 DB에 새 변경 적용 (Apply to local DB)
 echo   21. 합치기 (Squash Migrations)
 echo.
 echo   --- 엣지 함수 (Edge Functions) ---
@@ -194,6 +222,8 @@ set "CHOICE="
 set /p CHOICE=Pick a number / 번호 입력 (0-41):
 
 :DISPATCH
+REM KIT_RC stays empty unless a command really ran (used by the one-job black window).
+set "KIT_RC="
 if "!CHOICE!"=="0" goto :EXIT_APP
 if "!CHOICE!"=="1" goto :F_LOGIN
 if "!CHOICE!"=="2" goto :F_LOGOUT
@@ -254,12 +284,12 @@ echo ============================================
 echo   Login to Supabase (로그인)
 echo ============================================
 echo.
-echo   This will open your browser to get a token.
-echo   브라우저가 열려 토큰(비밀 출입증)을 받습니다.
-echo   Or paste a token from (또는 토큰 붙여넣기):
-echo   https://supabase.com/dashboard/account/tokens
+echo   Press Enter and your browser opens. Then paste the verification code here.
+echo   Enter 를 누르면 브라우저가 열립니다.
+echo   브라우저에 나온 확인 코드를 복사해 이 창에 붙여 넣고 Enter 를 누르세요.
 echo.
 call supabase login
+set "KIT_RC=!ERRORLEVEL!"
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -278,6 +308,7 @@ if /i "!CONFIRM!" NEQ "Y" goto :MAIN_MENU
 echo.
 call supabase logout --yes
 set "LOGOUT_RC=!ERRORLEVEL!"
+set "KIT_RC=!LOGOUT_RC!"
 set "TOKEN_FILE=%USERPROFILE%\.supabase\access-token"
 if exist "!TOKEN_FILE!" del "!TOKEN_FILE!"
 if not "!LOGOUT_RC!"=="0" goto :LOGOUT_UNSURE
@@ -316,6 +347,7 @@ echo   Supabase CLI Version (버전 보기)
 echo ============================================
 echo.
 call supabase --version
+set "KIT_RC=!ERRORLEVEL!"
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -338,6 +370,7 @@ for /f "delims=" %%p in ('scoop prefix supabase 2^>nul') do if exist "%%p\supaba
 if "!SCOOP_OK!"=="0" goto :F_UPDATE_NOSCOOP
 echo   Updating via Scoop... (스쿱으로 업데이트 중)
 call scoop update supabase
+set "KIT_RC=!ERRORLEVEL!"
 echo.
 set "NEW_VER=unknown"
 for /f "tokens=*" %%v in ('supabase --version 2^>nul') do set "NEW_VER=%%v"
@@ -359,6 +392,7 @@ echo   Supabase 를 실행 중인 다른 창이 있으면 닫고 다시 시도하세요.
 goto :F_UPDATE_END
 
 :F_UPDATE_NOSCOOP
+set "KIT_RC=1"
 echo   [오류] Scoop 이 Supabase 설치를 찾지 못해 업데이트할 수 없습니다.
 echo   [ERROR] Scoop cannot find a Supabase install, so it cannot update.
 echo.
@@ -381,6 +415,7 @@ echo   All Supabase Service Versions (전체 서비스 버전)
 echo ============================================
 echo.
 call supabase services
+set "KIT_RC=!ERRORLEVEL!"
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -393,18 +428,19 @@ REM ============================================
 cls
 echo.
 echo ============================================
-echo   Init New Supabase Project (새 프로젝트 만들기)
+echo   Init (이 폴더 준비하기)
 echo ============================================
 echo.
 echo   Creates a 'supabase' folder here with config files.
 echo   이 폴더에 supabase 폴더와 설정 파일을 만듭니다.
-echo   Current folder (현재 폴더): !SCRIPT_DIR!
+echo   Current folder (현재 폴더): !KIT_WORK!
 echo.
 set "CONFIRM="
 set /p CONFIRM=Continue? 계속할까요? (Y=예 / N=아니오):
 if /i "!CONFIRM!" NEQ "Y" goto :MAIN_MENU
 echo.
 call supabase init
+set "KIT_RC=!ERRORLEVEL!"
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -431,6 +467,7 @@ if "!PROJECT_ID!"=="" (
 echo.
 set "PROJECT_ID=!PROJECT_ID:"=!"
 if defined SUPA_EXE ("!SUPA_EXE!" link --project-ref "!PROJECT_ID!") else (call supabase link --project-ref "!PROJECT_ID!")
+set "KIT_RC=!ERRORLEVEL!"
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -446,6 +483,7 @@ echo   Creates a new project from a starter template.
 echo   준비된 템플릿으로 새 프로젝트를 만듭니다.
 echo.
 call supabase bootstrap
+set "KIT_RC=!ERRORLEVEL!"
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -468,6 +506,7 @@ echo   First run takes a few minutes (downloading images).
 echo   처음에는 큰 파일을 받느라 몇 분 걸립니다.
 echo.
 call supabase start
+set "KIT_RC=!ERRORLEVEL!"
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -488,6 +527,7 @@ set /p STOPCHOICE=Pick / 선택 (0-2):
 if "!STOPCHOICE!"=="0" goto :MAIN_MENU
 if "!STOPCHOICE!"=="2" goto :F_STOP_CLEAN
 call supabase stop
+set "KIT_RC=!ERRORLEVEL!"
 goto :F_STOP_DONE
 
 :F_STOP_CLEAN
@@ -499,6 +539,7 @@ set /p CONFIRM=Are you sure? 정말 삭제할까요? (Y=예 / N=아니오):
 if /i "!CONFIRM!" NEQ "Y" goto :MAIN_MENU
 echo.
 call supabase stop --no-backup
+set "KIT_RC=!ERRORLEVEL!"
 
 :F_STOP_DONE
 echo.
@@ -513,6 +554,7 @@ echo   Local Supabase Status (로컬 상태 보기)
 echo ============================================
 echo.
 call supabase status
+set "KIT_RC=!ERRORLEVEL!"
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -532,7 +574,8 @@ echo   Downloads schema changes from remote database
 echo   and saves them as a new migration file.
 echo   원격 DB 의 변경점을 받아 새 마이그레이션 파일로 저장합니다.
 echo.
-call supabase db pull --remote
+call supabase db pull !KIT_AT!
+set "KIT_RC=!ERRORLEVEL!"
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -559,7 +602,8 @@ if defined KIT_CONFIRMED set "CONFIRM_PUSH=YES"
 if not defined KIT_CONFIRMED set /p CONFIRM_PUSH=Type YES in CAPITAL letters to proceed (or anything else to cancel): 
 if not "!CONFIRM_PUSH!"=="YES" goto :MAIN_MENU
 echo.
-call supabase db push --remote
+call supabase db push !KIT_AT!
+set "KIT_RC=!ERRORLEVEL!"
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -582,6 +626,7 @@ if not defined KIT_CONFIRMED set /p CONFIRM=Are you sure? 정말 초기화할까요? (Y=
 if /i "!CONFIRM!" NEQ "Y" goto :MAIN_MENU
 echo.
 call supabase db reset
+set "KIT_RC=!ERRORLEVEL!"
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -603,10 +648,12 @@ set /p DIFFNAME=Migration name (이름, 그냥 Enter 면 보기만):
 if "!DIFFNAME!"=="" goto :F_DB_DIFF_VIEW
 set "DIFFNAME=!DIFFNAME:"=!"
 if defined SUPA_EXE ("!SUPA_EXE!" db diff -f "!DIFFNAME!") else (call supabase db diff -f "!DIFFNAME!")
+set "KIT_RC=!ERRORLEVEL!"
 goto :F_DB_DIFF_DONE
 
 :F_DB_DIFF_VIEW
 call supabase db diff
+set "KIT_RC=!ERRORLEVEL!"
 
 :F_DB_DIFF_DONE
 echo.
@@ -629,10 +676,12 @@ set /p DUMPCHOICE=Pick / 선택 (0-2):
 if "!DUMPCHOICE!"=="0" goto :MAIN_MENU
 if "!DUMPCHOICE!"=="2" goto :F_DB_DUMP_DATA
 call supabase db dump --remote
+set "KIT_RC=!ERRORLEVEL!"
 goto :F_DB_DUMP_DONE
 
 :F_DB_DUMP_DATA
 call supabase db dump --data-only --remote
+set "KIT_RC=!ERRORLEVEL!"
 
 :F_DB_DUMP_DONE
 echo.
@@ -647,6 +696,7 @@ echo   DB Lint - Check for Issues (문제 점검)
 echo ============================================
 echo.
 call supabase db lint
+set "KIT_RC=!ERRORLEVEL!"
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -672,6 +722,7 @@ if "!MIGNAME!"=="" (
 echo.
 set "MIGNAME=!MIGNAME:"=!"
 if defined SUPA_EXE ("!SUPA_EXE!" migration new "!MIGNAME!") else (call supabase migration new "!MIGNAME!")
+set "KIT_RC=!ERRORLEVEL!"
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -684,6 +735,7 @@ echo   List All Migrations (마이그레이션 목록)
 echo ============================================
 echo.
 call supabase migration list --remote
+set "KIT_RC=!ERRORLEVEL!"
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -692,10 +744,11 @@ goto :MAIN_MENU
 cls
 echo.
 echo ============================================
-echo   Apply Pending Migrations (대기분 적용)
+echo   Apply to local DB (내 컴퓨터 DB에 새 변경 적용)
 echo ============================================
 echo.
 call supabase migration up
+set "KIT_RC=!ERRORLEVEL!"
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -711,6 +764,7 @@ echo   Combines multiple migration files into one.
 echo   여러 마이그레이션 파일을 하나로 합칩니다.
 echo.
 call supabase migration squash
+set "KIT_RC=!ERRORLEVEL!"
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -736,6 +790,7 @@ if "!FUNCNAME!"=="" (
 echo.
 set "FUNCNAME=!FUNCNAME:"=!"
 if defined SUPA_EXE ("!SUPA_EXE!" functions new "!FUNCNAME!") else (call supabase functions new "!FUNCNAME!")
+set "KIT_RC=!ERRORLEVEL!"
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -752,6 +807,7 @@ echo   엣지 함수를 위한 로컬 서버를 띄웁니다.
 echo   Press Ctrl+C to stop. (멈추려면 Ctrl+C)
 echo.
 call supabase functions serve
+set "KIT_RC=!ERRORLEVEL!"
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -771,7 +827,8 @@ set "DEPCHOICE="
 set /p DEPCHOICE=Pick / 선택 (0-2):
 if "!DEPCHOICE!"=="0" goto :MAIN_MENU
 if "!DEPCHOICE!"=="2" goto :F_FUNC_DEPLOY_ONE
-call supabase functions deploy
+call supabase functions deploy !KIT_ON!
+set "KIT_RC=!ERRORLEVEL!"
 goto :F_FUNC_DEPLOY_DONE
 
 :F_FUNC_DEPLOY_ONE
@@ -783,7 +840,8 @@ if "!DEPNAME!"=="" (
     goto :MAIN_MENU
 )
 set "DEPNAME=!DEPNAME:"=!"
-if defined SUPA_EXE ("!SUPA_EXE!" functions deploy "!DEPNAME!") else (call supabase functions deploy "!DEPNAME!")
+if defined SUPA_EXE ("!SUPA_EXE!" functions deploy "!DEPNAME!" !KIT_ON!) else (call supabase functions deploy "!DEPNAME!" !KIT_ON!)
+set "KIT_RC=!ERRORLEVEL!"
 
 :F_FUNC_DEPLOY_DONE
 echo.
@@ -798,6 +856,7 @@ echo   List All Edge Functions (함수 목록)
 echo ============================================
 echo.
 call supabase functions list
+set "KIT_RC=!ERRORLEVEL!"
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -825,7 +884,8 @@ if not defined KIT_CONFIRMED set /p CONFIRM=Are you sure? 정말 삭제할까요? (Y=예
 if /i "!CONFIRM!" NEQ "Y" goto :MAIN_MENU
 echo.
 set "DELFUNC=!DELFUNC:"=!"
-if defined SUPA_EXE ("!SUPA_EXE!" functions delete "!DELFUNC!") else (call supabase functions delete "!DELFUNC!")
+if defined SUPA_EXE ("!SUPA_EXE!" functions delete "!DELFUNC!" !KIT_ON!) else (call supabase functions delete "!DELFUNC!" !KIT_ON!)
+set "KIT_RC=!ERRORLEVEL!"
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -842,6 +902,7 @@ echo   List All Projects (프로젝트 목록)
 echo ============================================
 echo.
 call supabase projects list
+set "KIT_RC=!ERRORLEVEL!"
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -854,6 +915,7 @@ echo   List All Organizations (조직 목록)
 echo ============================================
 echo.
 call supabase orgs list
+set "KIT_RC=!ERRORLEVEL!"
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -877,6 +939,7 @@ if "!PROJID!"=="" (
 echo.
 set "PROJID=!PROJID:"=!"
 if defined SUPA_EXE ("!SUPA_EXE!" projects api-keys "--remote=!PROJID!") else (call supabase projects api-keys "--remote=!PROJID!")
+set "KIT_RC=!ERRORLEVEL!"
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -893,6 +956,7 @@ echo   List All Secrets (비밀값 목록)
 echo ============================================
 echo.
 call supabase secrets list
+set "KIT_RC=!ERRORLEVEL!"
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -929,7 +993,8 @@ set "SECARG=!SECARG!\"
 set "SECTAIL=!SECTAIL:~0,-1!"
 goto :SEC_TAIL
 :SEC_SEND
-if defined SUPA_EXE ("!SUPA_EXE!" secrets set "!SECARG!") else (call supabase secrets set "!SECARG!")
+if defined SUPA_EXE ("!SUPA_EXE!" secrets set "!SECARG!" !KIT_ON!) else (call supabase secrets set "!SECARG!" !KIT_ON!)
+set "KIT_RC=!ERRORLEVEL!"
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -950,7 +1015,8 @@ if "!SECNAME!"=="" (
 )
 echo.
 set "SECNAME=!SECNAME:"=!"
-if defined SUPA_EXE ("!SUPA_EXE!" secrets unset "!SECNAME!") else (call supabase secrets unset "!SECNAME!")
+if defined SUPA_EXE ("!SUPA_EXE!" secrets unset "!SECNAME!" !KIT_ON!) else (call supabase secrets unset "!SECNAME!" !KIT_ON!)
+set "KIT_RC=!ERRORLEVEL!"
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -975,6 +1041,7 @@ set /p GENCHOICE=Pick / 선택 (0-2):
 if "!GENCHOICE!"=="0" goto :MAIN_MENU
 if "!GENCHOICE!"=="2" goto :F_GEN_TYPES_REMOTE
 call supabase gen types typescript
+set "KIT_RC=!ERRORLEVEL!"
 goto :F_GEN_TYPES_DONE
 
 :F_GEN_TYPES_REMOTE
@@ -987,6 +1054,7 @@ if "!GENID!"=="" (
 )
 set "GENID=!GENID:"=!"
 if defined SUPA_EXE ("!SUPA_EXE!" gen types typescript "--remote=!GENID!") else (call supabase gen types typescript "--remote=!GENID!")
+set "KIT_RC=!ERRORLEVEL!"
 
 :F_GEN_TYPES_DONE
 echo.
@@ -1016,6 +1084,7 @@ if "!LSPATH!"=="" (
 echo.
 set "LSPATH=!LSPATH:"=!"
 if defined SUPA_EXE ("!SUPA_EXE!" storage ls "!LSPATH!" --remote --experimental) else (call supabase storage ls "!LSPATH!" --remote --experimental)
+set "KIT_RC=!ERRORLEVEL!"
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -1045,6 +1114,7 @@ echo.
 set "SRCFILE=!SRCFILE:"=!"
 set "DESTPATH=!DESTPATH:"=!"
 if defined SUPA_EXE ("!SUPA_EXE!" storage cp "!SRCFILE!" "!DESTPATH!" --remote --experimental) else (call supabase storage cp "!SRCFILE!" "!DESTPATH!" --remote --experimental)
+set "KIT_RC=!ERRORLEVEL!"
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -1074,6 +1144,7 @@ echo.
 set "REMOTEFILE=!REMOTEFILE:"=!"
 set "LOCALFILE=!LOCALFILE:"=!"
 if defined SUPA_EXE ("!SUPA_EXE!" storage cp "!REMOTEFILE!" "!LOCALFILE!" --remote --experimental) else (call supabase storage cp "!REMOTEFILE!" "!LOCALFILE!" --remote --experimental)
+set "KIT_RC=!ERRORLEVEL!"
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -1096,6 +1167,7 @@ echo   bloat, vacuum stats, and more.
 echo   (캐시 적중률, 인덱스 사용, 테이블 크기 등 포함)
 echo.
 call supabase inspect report --remote
+set "KIT_RC=!ERRORLEVEL!"
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -1120,10 +1192,12 @@ set /p SSOCHOICE=Pick / 선택 (0-2):
 if "!SSOCHOICE!"=="0" goto :MAIN_MENU
 if "!SSOCHOICE!"=="2" goto :F_SSO_INFO
 call supabase sso list
+set "KIT_RC=!ERRORLEVEL!"
 goto :F_SSO_DONE
 
 :F_SSO_INFO
 call supabase sso info
+set "KIT_RC=!ERRORLEVEL!"
 
 :F_SSO_DONE
 echo.
@@ -1147,7 +1221,8 @@ set /p DOMCHOICE=Pick / 선택 (0-3):
 if "!DOMCHOICE!"=="0" goto :MAIN_MENU
 if "!DOMCHOICE!"=="2" goto :F_DOM_CREATE
 if "!DOMCHOICE!"=="3" goto :F_DOM_ACTIVATE
-call supabase domains get
+call supabase domains get !KIT_ON!
+set "KIT_RC=!ERRORLEVEL!"
 goto :F_DOM_DONE
 
 :F_DOM_CREATE
@@ -1159,11 +1234,13 @@ if "!DOMNAME!"=="" (
     goto :MAIN_MENU
 )
 set "DOMNAME=!DOMNAME:"=!"
-    if defined SUPA_EXE ("!SUPA_EXE!" domains create --custom-hostname "!DOMNAME!") else (call supabase domains create --custom-hostname "!DOMNAME!")
+    if defined SUPA_EXE ("!SUPA_EXE!" domains create --custom-hostname "!DOMNAME!" !KIT_ON!) else (call supabase domains create --custom-hostname "!DOMNAME!" !KIT_ON!)
+set "KIT_RC=!ERRORLEVEL!"
 goto :F_DOM_DONE
 
 :F_DOM_ACTIVATE
-call supabase domains activate
+call supabase domains activate !KIT_ON!
+set "KIT_RC=!ERRORLEVEL!"
 
 :F_DOM_DONE
 echo.
@@ -1182,6 +1259,7 @@ echo   Supabase CLI - Full Help (전체 도움말)
 echo ============================================
 echo.
 call supabase --help
+set "KIT_RC=!ERRORLEVEL!"
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
@@ -1208,8 +1286,13 @@ if "!CUSTOMCMD!"=="" (
     goto :MAIN_MENU
 )
 echo.
-echo !CUSTOMCMD!| findstr /i "delete reset unlink destroy push deploy unset" >nul
-if not !errorlevel! EQU 0 goto :CUSTOM_RUN
+REM No pipe here: piping the typed text would run whatever follows '&' before asking.
+set "KIT_RISKY="
+for %%w in (delete reset unlink destroy push deploy unset remove squash repair no-backup truncate activate) do if not "!CUSTOMCMD:%%w=!"=="!CUSTOMCMD!" set "KIT_RISKY=1"
+set "KIT_PAD= !CUSTOMCMD! "
+for %%w in (rm down drop query) do if not "!KIT_PAD: %%w =!"=="!KIT_PAD!" set "KIT_RISKY=1"
+if not "!KIT_PAD:secrets set =!"=="!KIT_PAD!" set "KIT_RISKY=1"
+if not defined KIT_RISKY goto :CUSTOM_RUN
 echo   [주의] 되돌릴 수 없는 명령일 수 있습니다 (delete / reset / push / deploy 등).
 echo   [DANGER] This command may be irreversible.
 set "OKGO="
@@ -1217,12 +1300,21 @@ set /p OKGO=정말 실행할까요? Really run? (Y / N):
 if /i not "!OKGO!"=="Y" goto :MAIN_MENU
 :CUSTOM_RUN
 if defined SUPA_EXE ("!SUPA_EXE!" !CUSTOMCMD!) else (call supabase !CUSTOMCMD!)
+set "KIT_RC=!ERRORLEVEL!"
 echo.
 if not defined KIT_ONE pause
 goto :MAIN_MENU
 :KIT_ONE_DONE
 echo.
+if not defined KIT_RC goto :KIT_ONE_NOTHING
+if not "!KIT_RC!"=="0" goto :KIT_ONE_FAILED
 echo   끝났어요. 결과를 확인한 뒤 이 창은 닫아도 됩니다.
+exit /b 0
+:KIT_ONE_FAILED
+echo   실패했어요. 위에 나온 메시지를 확인해 주세요. 확인한 뒤 이 창은 닫아도 됩니다.
+exit /b 0
+:KIT_ONE_NOTHING
+echo   실행하지 않고 끝냈어요. 바뀐 것은 없어요. 이 창은 닫아도 됩니다.
 exit /b 0
 
 :EXIT_APP

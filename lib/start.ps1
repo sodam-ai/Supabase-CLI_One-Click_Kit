@@ -10,6 +10,10 @@ try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}
 # 이 파일은 lib 폴더 안에 있으므로, 그 부모가 키트 루트입니다.
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
+. (Join-Path $PSScriptRoot 'dash_core.ps1')   # 함수만 정의합니다(연결 상태 읽기에 씀)
+# 작업 폴더에 같은 이름의 파일이 있어도 여기서 부르는 검은 창이 그것을 실행하지 않게 합니다.
+$env:NoDefaultCurrentDirectoryInExePath = '1'
+$BaseWorkdir = $env:SUPABASE_WORKDIR
 
 # 방금 Scoop 으로 설치한 경우에도 supabase 가 인식되도록 PATH 보강
 $env:KIT_FROM_START = '1'   # 시작하기.bat 에서 실행됨을 자식 .bat 에 표시 (직접 실행 안내 숨김)
@@ -52,12 +56,15 @@ function Test-Docker {
     if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { return $false }
     try { docker info *> $null; return ($LASTEXITCODE -eq 0) } catch { return $false }
 }
-function Test-ProjectHere {
-    # CLI 3.x 는 config.jsonc, 이전 버전은 config.toml 을 만듭니다.
-    foreach ($f in 'config.jsonc', 'config.json', 'config.toml') {
-        if (Test-Path (Join-Path $Root "supabase\$f")) { return $true }
-    }
-    return $false
+# 고른 작업 폴더가 없어졌으면 다른 폴더에서 대신 실행하지 않고, 되돌릴지 물어봅니다.
+function Show-NeedFolder($dir) {
+    Write-Host ''
+    Write-Host "  [멈춤] 고른 작업 폴더를 찾을 수 없습니다: $dir" -ForegroundColor Yellow
+    Write-Host '         다른 폴더에서 대신 실행하지 않았습니다. 폴더를 제자리에 두거나 되돌려 주세요.'
+    Write-Host ''
+    $yn = Read-Host '  키트 폴더로 되돌릴까요? (Y=예 / N=아니오)'
+    if ($yn -match '^[Yy]') { Clear-KitWorkDir; Write-Host '  키트 폴더로 되돌렸습니다.' }
+    Wait-Enter
 }
 
 function Wait-Enter {
@@ -73,6 +80,8 @@ function Invoke-Bat($name) {
         Write-Host "  [오류] $name 파일을 찾을 수 없습니다." -ForegroundColor Red
         Wait-Enter; return
     }
+    # 메뉴를 띄워 둔 사이 창에서 작업 폴더를 바꿨을 수 있으니, 실행 직전에 다시 맞춥니다.
+    $null = Set-KitWorkLocation $Root $BaseWorkdir
     cmd /c "`"$bat`""
     # 위 .bat 가 chcp 949 로 콘솔 코드페이지를 바꿨을 수 있으므로,
     # 한국어 화면이 안 깨지도록 UTF-8 로 되돌린다.
@@ -123,7 +132,7 @@ function Show-Diagnosis {
         Write-Host '   [자주 나오는 문제 -> 해결법]' -ForegroundColor Cyan
         Write-Host '    · 파란 경고(SmartScreen)      -> "추가 정보" -> "실행" 클릭' -ForegroundColor Gray
         Write-Host '    · supabase 를 못 찾는다고 함  -> 이 창 닫고 시작하기.bat 다시 실행 (아래 [3])' -ForegroundColor Gray
-        Write-Host '    · 설치가 자꾸 실패            -> 백신 잠깐 끄고/인터넷(와이파이) 확인 후 [1] 다시' -ForegroundColor Gray
+        Write-Host '    · 설치가 자꾸 실패            -> 인터넷(와이파이) 확인 후 [1] 다시. 백신 알림이 뜨면 끄지 말고 내용을 확인' -ForegroundColor Gray
         Write-Host '    · Cannot connect to Docker..  -> Docker Desktop 켜고 초록불 뜬 뒤 다시 (로컬개발만)' -ForegroundColor Gray
         Write-Host '    · 로그인 안 됨/만료           -> 메인 메뉴 [2] 로그인 다시' -ForegroundColor Gray
         Write-Host '    · not linked / 프로젝트 미연결 -> 메인 메뉴 [4] 프로젝트 연결 먼저' -ForegroundColor Gray
@@ -249,7 +258,9 @@ while ($true) {
     $installed = Test-Supabase
     $ver       = Get-SupaVersion
     $loggedIn  = $installed -and (Test-LoggedIn)
-    $proj      = Test-ProjectHere
+    $work      = Set-KitWorkLocation $Root $BaseWorkdir
+    $link      = Get-KitLink (Get-KitProjectDir $Root)
+    $linkedTo  = $(if ($link.name) { $link.name } else { $link.ref })
 
     if (-not $installed) {
         $next = '1'; $nextMsg = '먼저 [1] 처음 설정(설치)을 누르세요.'
@@ -257,11 +268,11 @@ while ($true) {
     elseif (-not $loggedIn) {
         $next = '2'; $nextMsg = '이제 [2] 로그인을 누르세요.'
     }
-    elseif (-not $proj) {
-        $next = '3'; $nextMsg = '[3] 새 프로젝트 만들기 또는 [4] 온라인 프로젝트 연결을 누르세요.'
+    elseif (-not $linkedTo) {
+        $next = '4'; $nextMsg = '[4] 프로젝트 연결을 누르세요. (내 컴퓨터에서만 돌려 보려면 [3] 다음 [5], Docker 필요)'
     }
     else {
-        $next = '5'; $nextMsg = '준비 완료! [5] 로컬 개발 또는 [6] 전체 기능을 쓸 수 있어요.'
+        $next = '6'; $nextMsg = '준비 완료! [6] 전체 기능을 쓸 수 있어요.'
     }
 
     $statusLines = @()
@@ -269,13 +280,17 @@ while ($true) {
     else            { $statusLines += @{ Text =  '     설치 상태 : 아직 설치 안 됨'; Color = 'Yellow' } }
     if ($loggedIn)  { $statusLines += @{ Text =  '     로그인    : 됨';   Color = 'Green' } }
     else            { $statusLines += @{ Text =  '     로그인    : 안 됨'; Color = 'Yellow' } }
+    if ($work.missing)    { $statusLines += @{ Text = "     작업 폴더 : 찾을 수 없음 - $($work.dir)"; Color = 'Red' } }
+    elseif ($work.chosen) { $statusLines += @{ Text = "     작업 폴더 : $($work.dir)"; Color = 'Green' } }
+    if ($linkedTo)  { $statusLines += @{ Text = "     연결      : $linkedTo"; Color = 'Green' } }
+    else            { $statusLines += @{ Text =  '     연결      : 아직 안 됨'; Color = 'Yellow' } }
     $statusLines += @{ Text = '' }
     $statusLines += @{ Text = "   >>> $nextMsg"; Color = 'White'; Back = 'DarkBlue' }
 
     $items = @(
         @{ Key = '1'; Text = '처음 설정      (Supabase 설치하기)' }
         @{ Key = '2'; Text = '로그인         (내 Supabase 계정 연결)' }
-        @{ Key = '3'; Text = '새 프로젝트     (이 폴더에 새로 만들기)' }
+        @{ Key = '3'; Text = '이 폴더 준비    (내 컴퓨터에서 돌릴 때만)' }
         @{ Key = '4'; Text = '프로젝트 연결   (이미 만든 온라인 프로젝트에 연결)' }
         @{ Key = '5'; Text = '로컬 개발 시작  (내 컴퓨터에서 미리 보기, Docker 필요)' }
         @{ Key = '6'; Text = '전체 기능 메뉴  (고급: 41가지 기능 전부)'; Color = 'Yellow' }
@@ -308,9 +323,9 @@ while ($true) {
             if (-not $installed) { Show-NeedInstall; break }
             Write-Host '  [2] 로그인 - 내 Supabase 계정에 연결합니다.' -ForegroundColor Cyan
             Write-Host ''
-            Write-Host '  - 잠시 후 인터넷 브라우저가 열리거나, 화면 안내에 따라'
-            Write-Host '    토큰(token: 비밀 출입증)을 붙여넣게 됩니다.'
-            Write-Host '  - 토큰은 화면을 공유 중일 때 남에게 보이지 않게 주의하세요.' -ForegroundColor Yellow
+            Write-Host '  - Enter 를 누르면 인터넷 브라우저가 열립니다.'
+            Write-Host '  - 브라우저에 나온 확인 코드를 복사해 이 창에 붙여 넣고 Enter 를 누르세요.'
+            Write-Host '  - 확인 코드는 화면을 공유 중일 때 남에게 보이지 않게 주의하세요.' -ForegroundColor Yellow
             Write-Host ''
             Write-Host '  * 브라우저가 안 열리면: 화면에 나온 주소(https://...)를 복사해'
             Write-Host '    브라우저 주소창에 직접 붙여넣으세요. (자세한 건 왕초보가이드.md 2번)' -ForegroundColor DarkGray
@@ -322,9 +337,10 @@ while ($true) {
         '3' {
             Clear-Host
             if (-not $installed) { Show-NeedInstall; break }
-            Write-Host '  [3] 새 프로젝트 - 이 폴더에 Supabase 설정 파일을 만듭니다.' -ForegroundColor Cyan
+            if ($work.missing) { Show-NeedFolder $work.dir; break }
+            Write-Host '  [3] 이 폴더 준비 - 이 폴더에 Supabase 설정 파일을 만듭니다.' -ForegroundColor Cyan
             Write-Host ''
-            Write-Host "  - 위치: $Root"
+            Write-Host "  - 위치: $((Get-Location).Path)"
             Write-Host '  - supabase 라는 폴더와 설정 파일이 생깁니다 (기존 파일은 지우지 않음).'
             Write-Host ''
             $yn = Read-Host '  계속할까요? (Y=예 / N=아니오)'
@@ -339,6 +355,7 @@ while ($true) {
         '4' {
             Clear-Host
             if (-not $installed) { Show-NeedInstall; break }
+            if ($work.missing) { Show-NeedFolder $work.dir; break }
             Write-Host '  [4] 프로젝트 연결 - 이미 만든 온라인 프로젝트에 연결합니다.' -ForegroundColor Cyan
             Write-Host ''
             Write-Host '  - 먼저 supabase.com 에서 무료 가입 + 프로젝트를 만들어야 합니다.'
@@ -360,6 +377,7 @@ while ($true) {
         '5' {
             Clear-Host
             if (-not $installed) { Show-NeedInstall; break }
+            if ($work.missing) { Show-NeedFolder $work.dir; break }
             Write-Host '  [5] 로컬 개발 시작 - 내 컴퓨터에서 Supabase 를 띄웁니다.' -ForegroundColor Cyan
             Write-Host ''
             if (Test-Docker) {

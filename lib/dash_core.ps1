@@ -13,15 +13,80 @@ function Find-KitBrowser {
     return $null
 }
 
+# ---------- 내 작업 폴더 (키트 폴더와 따로 둘 수 있습니다) ----------
+# 고르지 않았으면 지금까지처럼 키트 폴더를 씁니다. 검은 창(RUN.bat · UNINSTALL.bat)도 같은 파일을 읽습니다.
+function Get-KitWorkFile { return (Join-Path $env:LOCALAPPDATA 'SoDamSupabaseKit\workdir.txt') }
+
+# '' 이면 쓸 수 있는 폴더, 아니면 거절하는 이유.
+function Test-KitWorkPath([string]$path) {
+    if ($path.StartsWith('\\')) { return 'unc' }
+    if ($path -notmatch '^[A-Za-z]:\\') { return 'format' }
+    # % ! " 는 검은 창이 다르게 해석하고, CP949 에 없는 글자는 검은 창이 읽지 못합니다.
+    $cp949 = [Text.Encoding]::GetEncoding(949)
+    if ($path -match '[%!"\r\n]' -or $cp949.GetString($cp949.GetBytes($path)) -cne $path) { return 'chars' }
+    try { $full = [IO.Path]::GetFullPath($path) } catch { return 'format' }
+    if ($full -eq [IO.Path]::GetPathRoot($full)) { return 'root' }
+    foreach ($s in $env:SystemRoot, $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramW6432) {
+        if ($s -and ($full.TrimEnd('\') + '\').StartsWith($s.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { return 'system' }
+    }
+    if (-not (Test-Path -LiteralPath $full -PathType Container)) { return 'missing' }
+    return ''
+}
+
+function Set-KitWorkDir([string]$path) {
+    $why = Test-KitWorkPath $path
+    if ($why) { return $why }
+    $file = Get-KitWorkFile
+    [IO.Directory]::CreateDirectory((Split-Path -Parent $file)) | Out-Null
+    [IO.File]::WriteAllText($file, [IO.Path]::GetFullPath($path).TrimEnd('\') + "`r`n", [Text.Encoding]::GetEncoding(949))
+    return ''
+}
+
+function Clear-KitWorkDir { Remove-Item -LiteralPath (Get-KitWorkFile) -Force -ErrorAction SilentlyContinue }
+
+# @{ dir; chosen; missing }. 고른 폴더가 없어졌으면 다른 폴더로 바꾸지 않고 missing 으로 알립니다.
+function Get-KitWorkDir([string]$kitDir) {
+    $path = ''
+    try { $path = ([IO.File]::ReadAllText((Get-KitWorkFile), [Text.Encoding]::GetEncoding(949)) -split "`r?`n")[0].TrimEnd() } catch {}
+    if (-not $path) { return @{ dir = $kitDir; chosen = $false; missing = $false } }
+    return @{ dir = $path; chosen = $true; missing = ((Test-KitWorkPath $path) -cne '') }
+}
+
+# 검은 창 안내 화면(start.ps1)이 명령을 실행하기 전에 부릅니다. $baseWorkdir: 사람이 원래 갖고 있던 값.
+function Set-KitWorkLocation([string]$kitDir, [string]$baseWorkdir) {
+    $work = Get-KitWorkDir $kitDir
+    if ($work.chosen -and -not $work.missing) {
+        Set-Location -LiteralPath $work.dir
+        $env:SUPABASE_WORKDIR = $work.dir
+    } else {
+        Set-Location -LiteralPath $kitDir
+        $env:SUPABASE_WORKDIR = $baseWorkdir
+    }
+    return $work
+}
+
+# supabase 설정이 있는(있어야 할) 폴더. 직접 고른 폴더는 그 안에서만 봅니다.
+function Get-KitProjectDir([string]$kitDir) {
+    $work = Get-KitWorkDir $kitDir
+    return (Find-KitProjectRoot $work.dir $work.chosen)
+}
+
 # 창이 보낸 동작 이름을 실제 실행 명령으로 바꿉니다. 여기 없는 동작은 실행되지 않습니다.
 function Get-KitRunSpec([string]$act, $body, [string]$kitDir, [string]$supabasePath) {
     $cliArgs = @{ init = 'init'; start = 'start'; stop = 'stop'; status = 'status'; stopclean = 'stop --no-backup'; link = 'link' }
-    if (@('install', 'uninstall') -cnotcontains $act -and -not $cliArgs.ContainsKey($act)) { return @{ error = 'act' } }
+    $remote = @('delfunc', 'unset', 'deploy', 'dump', 'types') -ccontains $act
+    if (-not $remote -and @('install', 'uninstall') -cnotcontains $act -and -not $cliArgs.ContainsKey($act)) { return @{ error = 'act' } }
+
+    # 고른 작업 폴더가 없어졌으면 다른 폴더에서 대신 실행하지 않습니다(설치는 폴더와 무관).
+    $work = Get-KitWorkDir $kitDir
+    if ($work.missing -and $act -cne 'install') { return @{ error = 'workdir' } }
+    $vars = @{ KIT_CLASSIC = '1'; NO_COLOR = '1' }
+    if ($work.chosen -and -not $work.missing) { $vars.SUPABASE_WORKDIR = $work.dir }
+    if ($remote) { return Get-KitRemoteSpec $act $body $kitDir $supabasePath $vars }
 
     $confirmed = ($body.confirm -is [bool]) -and $body.confirm
     if (@('install', 'uninstall', 'stopclean') -ccontains $act -and -not $confirmed) { return @{ error = 'confirm' } }
 
-    $vars = @{ KIT_CLASSIC = '1'; NO_COLOR = '1' }
     function Flag($v) { if (($v -is [bool]) -and $v) { '1' } else { '0' } }
 
     if ($act -ceq 'install') {
@@ -29,7 +94,9 @@ function Get-KitRunSpec([string]$act, $body, [string]$kitDir, [string]$supabaseP
         $vars.KIT_GUI_ADMIN_OK = Flag $body.adminOk
         return @{ target = (Join-Path $kitDir 'INSTALL.bat'); args = ''; env = $vars }
     }
+    # 지우는 일은 화면에 보여 준 폴더에서만 합니다. 그사이 다른 창에서 작업 폴더를 바꿨으면 멈춥니다.
     if ($act -ceq 'uninstall') {
+        if ([string]$body.dir -cne (Get-KitProjectDir $kitDir)) { return @{ error = 'target' } }
         $vars.KIT_GUI = '1'
         $vars.KIT_UN_DATA = Flag $body.data
         $vars.KIT_UN_CONFIG = Flag $body.config
@@ -38,41 +105,164 @@ function Get-KitRunSpec([string]$act, $body, [string]$kitDir, [string]$supabaseP
     }
 
     if (-not $supabasePath) { return @{ error = 'notinstalled' } }
+    if ($act -ceq 'stopclean' -and [string]$body.dir -cne (Get-KitProjectDir $kitDir)) { return @{ error = 'target' } }
     $a = $cliArgs[$act]
     if ($act -ceq 'link') {
         $ref = [string]$body.ref
         if ($ref -cnotmatch '^[a-z]{20}\z') { return @{ error = 'ref' } }
         $a = "link --project-ref $ref"
     }
-    return @{ target = $supabasePath; args = $a; env = $vars }
+    return @{ target = $supabasePath; args = $a; env = $vars; dir = $work.dir }
 }
 
 # 전체 기능 목록. 번호는 RUN.bat 의 메뉴 번호와 같아야 합니다(시험이 대조합니다).
 function Get-KitMenu {
     $rows = @(
-        '1|계정|로그인', '2|계정|로그아웃',
-        '3|버전|버전 보기', '4|버전|최신으로 업데이트', '5|버전|전체 서비스 버전',
-        '6|프로젝트 설정|새 프로젝트 만들기', '7|프로젝트 설정|온라인 프로젝트 연결', '8|프로젝트 설정|템플릿으로 시작',
-        '9|내 컴퓨터(로컬)|로컬 켜기', '10|내 컴퓨터(로컬)|로컬 끄기', '11|내 컴퓨터(로컬)|로컬 상태 보기',
-        '12|데이터베이스|온라인에서 가져오기', '13|데이터베이스|온라인에 반영', '14|데이터베이스|로컬 DB 초기화',
-        '15|데이터베이스|바뀐 점 보기', '16|데이터베이스|구조 내보내기', '17|데이터베이스|문제 점검',
-        '18|마이그레이션|새로 만들기', '19|마이그레이션|목록 보기', '20|마이그레이션|대기분 적용', '21|마이그레이션|합치기',
-        '22|엣지 함수|새 함수 만들기', '23|엣지 함수|내 컴퓨터에서 실행', '24|엣지 함수|온라인에 배포', '25|엣지 함수|함수 목록', '26|엣지 함수|함수 삭제',
-        '27|프로젝트/조직|프로젝트 목록', '28|프로젝트/조직|조직 목록', '29|프로젝트/조직|API 키 보기',
-        '30|비밀값|목록', '31|비밀값|설정', '32|비밀값|삭제',
-        '33|코드 생성|타입 만들기(TypeScript)',
-        '34|저장소|파일 목록', '35|저장소|올리기', '36|저장소|내려받기',
-        '37|DB 통계|통계 보고서',
-        '38|SSO/도메인|SSO 관리', '39|SSO/도메인|도메인 관리',
-        '40|기타|전체 도움말', '41|기타|직접 명령 입력'
+        '1|계정|로그인|이 PC에서 내 Supabase 계정에 들어가요',
+        '2|계정|로그아웃|이 PC에 남은 로그인을 지워요',
+        '3|버전|버전 보기|설치된 CLI 버전을 확인해요',
+        '4|버전|최신으로 업데이트|CLI를 새 버전으로 바꿔요',
+        '5|버전|전체 서비스 버전|DB·인증 등 각 부분의 버전을 봐요',
+        '6|프로젝트 설정|이 폴더 준비하기|내 컴퓨터에서 돌릴 설정 파일을 만들어요',
+        '7|프로젝트 설정|온라인 프로젝트 연결|인터넷에 있는 내 프로젝트와 이어요',
+        '8|프로젝트 설정|템플릿으로 시작|예제 앱으로 새로 시작해요',
+        '9|내 컴퓨터(로컬)|로컬 켜기|내 컴퓨터에 연습용 서버를 켜요 (Docker 필요)',
+        '10|내 컴퓨터(로컬)|로컬 끄기|연습용 서버를 꺼요. 데이터는 남아요',
+        '11|내 컴퓨터(로컬)|로컬 상태 보기|연습용 서버의 주소와 상태를 봐요',
+        '12|데이터베이스|DB 구조 가져오기|인터넷의 표 구조를 파일로 가져와요',
+        '13|데이터베이스|DB 변경을 온라인에 반영|내가 만든 표 변경을 인터넷에 올려요',
+        '14|데이터베이스|로컬 DB 초기화|연습용 데이터를 지우고 처음부터 만들어요',
+        '15|데이터베이스|바뀐 점 보기|손으로 바꾼 표 구조를 파일로 뽑아요',
+        '16|데이터베이스|DB를 파일로 내보내기|인터넷 DB를 파일로 저장해요 (백업)',
+        '17|데이터베이스|문제 점검|표와 함수의 실수를 찾아 줘요',
+        '18|마이그레이션|새로 만들기|표 변경을 적을 빈 파일을 만들어요',
+        '19|마이그레이션|목록 보기|어떤 변경이 인터넷에 올라갔는지 봐요',
+        '20|마이그레이션|내 컴퓨터 DB에 새 변경 적용|연습용 DB에 아직 안 한 변경을 적용해요',
+        '21|마이그레이션|합치기|변경 파일 여러 개를 하나로 합쳐요',
+        '22|엣지 함수|새 함수 만들기|서버에서 도는 작은 프로그램의 틀을 만들어요',
+        '23|엣지 함수|내 컴퓨터에서 실행|함수를 올리기 전에 내 컴퓨터에서 돌려 봐요',
+        '24|엣지 함수|함수를 온라인에 배포|내 함수를 인터넷에 올려요',
+        '25|엣지 함수|함수 목록|인터넷에 올라간 함수를 봐요',
+        '26|엣지 함수|함수 삭제|인터넷의 함수를 골라서 지워요',
+        '27|프로젝트/조직|프로젝트 목록|내 프로젝트를 모두 봐요',
+        '28|프로젝트/조직|조직 목록|내가 속한 팀을 봐요',
+        '29|프로젝트/조직|API 키 보기|앱에 넣는 접속 키를 봐요 (남에게 보이지 않게)',
+        '30|비밀값|목록|저장된 비밀값의 이름을 봐요',
+        '31|비밀값|비밀값 설정|함수가 쓸 비밀값을 저장해요',
+        '32|비밀값|삭제|저장된 비밀값을 골라서 지워요',
+        '33|코드 생성|타입 만들기(TypeScript)|표 구조에 맞는 코드 파일을 만들어요',
+        '34|저장소|파일 목록|인터넷 저장공간의 파일을 봐요',
+        '35|저장소|올리기|내 파일을 저장공간에 올려요',
+        '36|저장소|내려받기|저장공간의 파일을 내 컴퓨터로 받아요',
+        '37|DB 통계|통계 보고서|DB가 느려진 이유를 살펴봐요',
+        '38|SSO/도메인|SSO 관리|회사 계정 로그인 설정을 봐요 (유료 기능)',
+        '39|SSO/도메인|도메인 관리|내 주소를 연결해요 (유료 기능)',
+        '40|기타|전체 도움말|CLI의 영어 도움말을 봐요',
+        '41|기타|직접 명령 입력|아는 명령을 직접 쳐요'
     )
     $risk = 12, 13, 14, 21, 24, 26, 31, 32, 39   # 41은 검은 창이 명령을 본 뒤 묻습니다
-    $screens = @{ 6 = 'init'; 7 = 'link'; 9 = 'start'; 10 = 'stop'; 11 = 'status' }
+    $screens = @{ 6 = 'init'; 7 = 'link'; 9 = 'start'; 10 = 'stop'; 11 = 'status'; 16 = 'dump'; 24 = 'deploy'; 26 = 'delfunc'; 32 = 'unset'; 33 = 'types' }
     foreach ($r in $rows) {
         $p = $r.Split('|')
         $n = [int]$p[0]
-        New-Object psobject -Property @{ n = $n; group = $p[1]; name = $p[2]; risk = ($risk -contains $n); screen = [string]$screens[$n] }
+        New-Object psobject -Property @{ n = $n; group = $p[1]; name = $p[2]; desc = $p[3]; risk = ($risk -contains $n); screen = [string]$screens[$n] }
     }
+}
+
+# 전체 기능 번호를 검은 창 실행 인자로 바꿉니다.
+function Get-KitMenuSpec([int]$n, $body, [string]$kitDir) {
+    $item = Get-KitMenu | Where-Object { $_.n -eq $n }
+    if (-not $item) { return @{ error = 'n' } }
+    # 26 · 32 는 검은 창에서 이름을 적은 뒤에 물어보므로, 여기서 미리 확인 처리하지 않습니다.
+    $asksInside = 26, 32 -contains $n
+    $confirmed = ($body.confirm -is [bool]) -and $body.confirm
+    if ($item.risk -and -not $asksInside -and -not $confirmed) { return @{ error = 'confirm' } }
+    # --one: 그 작업만 하고 끝. --confirmed: 창에서 이미 확인함. --ref: 창에서 고른 프로젝트.
+    $a = "--menu $n --one"
+    if ($item.risk -and -not $asksInside) { $a += ' --confirmed' }
+    if ($item.risk) {
+        # 화면에 보여 준 폴더·프로젝트가 지금도 같을 때만 엽니다. 온라인 작업은 그 프로젝트를 못박아 넘깁니다.
+        $root = Get-KitProjectDir $kitDir
+        if ([string]$body.dir -cne $root) { return @{ error = 'target' } }
+        if (@(12, 13, 24, 26, 31, 32, 39) -contains $n) {
+            $ref = (Get-KitLink $root).ref
+            if (-not $ref) { return @{ error = 'notlinked' } }
+            if ([string]$body.ref -cne $ref) { return @{ error = 'target' } }
+            $a += " --ref $ref"
+        }
+    }
+    elseif ($n -eq 7 -and $body.ref) {
+        if ([string]$body.ref -cnotmatch '^[a-z]{20}\z') { return @{ error = 'ref' } }
+        $a += ' --ref ' + [string]$body.ref
+    }
+    return @{ args = $a }
+}
+
+# 이름은 명령줄에 그대로 들어가므로 정해진 글자만 받습니다('-' 로 시작하는 옵션 흉내도 거절).
+function Get-KitNamePattern([string]$kind) {
+    if ($kind -ceq 'secret') { return '^(?!(?i:SUPABASE_))[A-Za-z_][A-Za-z0-9_]{0,255}\z' }
+    return '^[A-Za-z][A-Za-z0-9_-]{0,127}\z'
+}
+
+# `functions list` / `secrets list` 의 JSON 에서 이름만 꺼냅니다. 못 읽으면 $null.
+function ConvertFrom-KitNames([string]$text, [string]$key, [string]$field, [string]$pattern) {
+    $i = $text.IndexOf('{'); $j = $text.LastIndexOf('}')
+    if ($i -lt 0 -or $j -lt $i) { return $null }
+    try { $o = ConvertFrom-Json -InputObject $text.Substring($i, $j - $i + 1) } catch { return $null }
+    if (-not $o.PSObject.Properties[$key]) { return $null }
+    $names = @(foreach ($x in @($o.$key)) { $v = [string]$x.$field; if ($v -cmatch $pattern) { $v } })
+    return , $names
+}
+
+# 이 폴더의 supabase\functions 아래 함수 이름. '_' 로 시작하는 폴더는 공용 코드입니다.
+function Get-KitLocalFunctions([string]$root) {
+    $dir = Join-Path $root 'supabase\functions'
+    $names = @()
+    if (Test-Path -LiteralPath $dir) {
+        $names = @(Get-ChildItem -LiteralPath $dir -Directory | ForEach-Object { $_.Name } | Where-Object { $_ -cmatch (Get-KitNamePattern 'func') })
+    }
+    return , $names
+}
+
+# 연결된 온라인 프로젝트를 대상으로 창 안에서 하는 일. 사람에게 보여 준 대상($body.ref)과 지금 연결이 다르면 거절합니다.
+function Get-KitRemoteSpec([string]$act, $body, [string]$kitDir, [string]$supabasePath, $vars) {
+    if (-not $supabasePath) { return @{ error = 'notinstalled' } }
+    $confirmed = ($body.confirm -is [bool]) -and $body.confirm
+    if (@('delfunc', 'unset', 'deploy') -ccontains $act -and -not $confirmed) { return @{ error = 'confirm' } }
+    $root = Get-KitProjectDir $kitDir
+    $ref = (Get-KitLink $root).ref
+    if (-not $ref) { return @{ error = 'notlinked' } }
+    if ([string]$body.ref -cne $ref) { return @{ error = 'target' } }
+
+    $name = [string]$body.name
+    $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+    $spec = @{ target = $supabasePath; env = $vars; dir = $root; out = $null; export = $null }
+    switch -CaseSensitive ($act) {
+        'delfunc' {
+            if ($name -cnotmatch (Get-KitNamePattern 'func')) { return @{ error = 'name' } }
+            $spec.args = "functions delete $name --remote=$ref --yes"
+        }
+        'unset' {
+            if ($name -cnotmatch (Get-KitNamePattern 'secret')) { return @{ error = 'name' } }
+            $spec.args = "secrets unset $name --remote=$ref --yes"
+        }
+        'deploy' {
+            if ($name -and ((Get-KitLocalFunctions $root) -cnotcontains $name)) { return @{ error = 'name' } }
+            # CLI 는 온라인을 바꾸기 전에 되묻는데 창에는 답할 키보드가 없어, --yes 가 없으면 아무것도 안 하고 끝납니다(창에서 이미 확인함).
+            $spec.args = $(if ($name) { "functions deploy $name --remote=$ref --yes" } else { "functions deploy --remote=$ref --yes" })
+        }
+        'dump' {
+            $data = ($body.data -is [bool]) -and $body.data
+            $spec.export = "supabase-exports\$(if ($data) { 'data' } else { 'schema' })-$stamp.sql"
+            $spec.args = "db dump --remote=$ref -f $($spec.export)$(if ($data) { ' --data-only' })"
+        }
+        'types' {
+            $spec.export = "supabase-exports\database-types-$stamp.ts"
+            $spec.out = $spec.export
+            $spec.args = "gen types typescript --remote=$ref"
+        }
+    }
+    return $spec
 }
 
 # PC가 잠자기에서 깨면 그동안의 침묵은 세지 않습니다.
@@ -136,8 +326,54 @@ function Convert-KitLogBytes([byte[]]$bytes) {
     return ($lines -join "`n")
 }
 
+# CLI 는 현재 폴더에 supabase 설정이 없으면 상위 폴더에서 찾습니다. 같은 규칙으로 대상 폴더를 정합니다.
+# $pinned: 사람이 폴더를 직접 골랐으면 그 폴더를 벗어나지 않습니다.
+function Find-KitProjectRoot([string]$dir, [bool]$pinned) {
+    if (-not $pinned) {
+        for ($d = $dir; $d; $d = [IO.Path]::GetDirectoryName($d)) {
+            if (Test-KitProjectConfig $d) { return $d }
+        }
+    }
+    return $dir
+}
+
+function Test-KitProjectConfig([string]$dir) {
+    foreach ($f in 'config.jsonc', 'config.json', 'config.toml') {
+        if (Test-Path -LiteralPath (Join-Path $dir "supabase\$f")) { return $true }
+    }
+    return $false
+}
+
+# 연결된 온라인 프로젝트. CLI 가 supabase\.temp 에 적어 둔 값을 읽습니다(인터넷 안 씀).
+function Get-KitLink([string]$root) {
+    $none = @{ ref = ''; name = '' }
+    $temp = Join-Path $root 'supabase\.temp'
+    try { $ref = ([IO.File]::ReadAllText((Join-Path $temp 'project-ref'))).Trim() } catch { return $none }
+    if ($ref -cnotmatch '^[a-z]{20}\z') { return $none }
+    $name = ''
+    try {
+        $o = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $temp 'linked-project.json'), [Text.Encoding]::UTF8))
+        foreach ($p in $o, $o.project, $o.active_branch) {
+            if ($p -and ([string]$p.ref -ceq $ref) -and $p.name) { $name = [string]$p.name; break }
+        }
+    } catch {}
+    return @{ ref = $ref; name = $name }
+}
+
+# `db push --remote --dry-run` 출력에서 올릴 파일 이름을 꺼냅니다. 못 읽으면 $null("없음"으로 여기지 않음).
+function ConvertFrom-KitPushPreview([string]$text) {
+    $i = $text.IndexOf('Would push these migrations:')
+    if ($i -ge 0) {
+        $files = @([regex]::Matches($text.Substring($i), '\d{14}_[^\\/\r\n]*?\.sql') | ForEach-Object { $_.Value } | Select-Object -Unique)
+        if ($files.Count) { return @{ upToDate = $false; files = $files } }
+        return $null
+    }
+    if ($text -match '(?i)database is up to date') { return @{ upToDate = $true; files = @() } }
+    return $null
+}
+
 # 판정 방식은 lib\start.ps1 과 같습니다.
-function Get-KitStatus([string]$kitDir) {
+function Get-KitStatus([string]$kitDir, [bool]$pinned = $false) {
     $ErrorActionPreference = 'Continue'
     $supa = Get-Command supabase -ErrorAction SilentlyContinue
     $version = ''
@@ -147,15 +383,17 @@ function Get-KitStatus([string]$kitDir) {
         if (Test-Path -LiteralPath (Join-Path $env:USERPROFILE '.supabase\access-token')) { $logged = $true }
         else { try { if ((cmdkey /list 2>$null | Out-String) -match '(?i)supabase') { $logged = $true } } catch {} }
     }
-    $project = $false
-    foreach ($f in 'config.jsonc', 'config.json', 'config.toml') {
-        if (Test-Path -LiteralPath (Join-Path $kitDir "supabase\$f")) { $project = $true }
-    }
+    $work = Get-KitWorkDir $kitDir
+    $root = Find-KitProjectRoot $work.dir ($pinned -or $work.chosen)
+    $project = Test-KitProjectConfig $root
+    $link = Get-KitLink $root
     $admin = $false
     try { $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) } catch {}
     return @{
         installed = [bool]$supa; version = $version; loggedIn = $logged; project = $project
+        projectDir = $root; linkedRef = $link.ref; linkedName = $link.name
         scoop = [bool](Get-Command scoop -ErrorAction SilentlyContinue); admin = $admin
+        workChosen = $work.chosen; workMissing = $work.missing
     }
 }
 

@@ -40,6 +40,7 @@ public class Fake {
     if (name == "docker") return (Env("FAKE_DOCKER") == "off" && !File.Exists(Env("FAKE_DOCKER_UP"))) ? 1 : 0;
     if (name == "docker desktop") { File.WriteAllText(Env("FAKE_DOCKER_UP"), "1"); return 0; }
     if (name == "supabase") {
+      if (Env("FAKE_FAIL") != "" && all.StartsWith(Env("FAKE_FAIL"))) return 1;
       if (all.StartsWith("stop") && Env("FAKE_STOPFAIL") == "1") return 1;
       if (all.StartsWith("logout") && Env("FAKE_LOGOUTFAIL") == "1") { Console.Error.WriteLine("fake: could not delete the token"); return 1; }
       if (all == "projects list --output-format json") {
@@ -49,6 +50,36 @@ public class Fake {
         return 0;
       }
       if (all == "--version") { Console.WriteLine("3.4.0"); return 0; }
+      string here = Path.GetDirectoryName(me);
+      string modeFile = Path.Combine(here, "push-mode.txt");
+      if (Env("FAKE_WHERE") == "1") Console.WriteLine("where=" + Environment.CurrentDirectory + "|" + Env("SUPABASE_WORKDIR") + "|" + all);
+      string failFile = Path.Combine(here, "fail.txt");
+      bool fail = File.Exists(failFile) && all.StartsWith(File.ReadAllText(failFile).Trim());
+      if (all == "functions list --remote=abcdefghijklmnopqrst --output-format json") {
+        Console.WriteLine("{\"functions\":[{\"slug\":\"hello\"},{\"slug\":\"send-mail\"},{\"slug\":\"-evil\"}]}"); return fail ? 1 : 0;
+      }
+      if (all == "secrets list --remote=abcdefghijklmnopqrst --output-format json") {
+        Console.WriteLine("{\"secrets\":[{\"name\":\"API_KEY\"},{\"name\":\"SUPABASE_URL\"}]}"); return fail ? 1 : 0;
+      }
+      if (all.StartsWith("gen types typescript --remote=")) {
+        Console.WriteLine("export type Database = {}");
+        Console.Error.WriteLine("fake: progress note");
+        return fail ? 1 : 0;
+      }
+      if (all.StartsWith("db dump ")) {
+        int f = Array.IndexOf(a, "-f");
+        File.WriteAllText(a[f + 1], "-- fake dump");
+        if (fail) { Console.Error.WriteLine("fake: dump stopped"); return 1; }
+      }
+      if (all.StartsWith("db push --remote") && all.EndsWith(" --dry-run")) {
+        string mode = File.Exists(modeFile) ? File.ReadAllText(modeFile).Trim() : "list";
+        Console.Error.WriteLine("DRY RUN: migrations will *not* be pushed to the database.");
+        if (mode == "fail") { Console.Error.WriteLine("fake: could not connect"); return 1; }
+        if (mode == "uptodate") { Console.Error.WriteLine("Remote database is up to date."); return 0; }
+        Console.Error.WriteLine("Would push these migrations:");
+        Console.Error.WriteLine(" * 20260101000000_add_orders.sql");
+        return 0;
+      }
       if (all.StartsWith("link") && Env("FAKE_READ") == "1") return Console.ReadLine() == null ? 1 : 0;
       if (all == "start" && Env("FAKE_SLEEP") == "1") { Console.WriteLine("starting"); Thread.Sleep(30000); }
       Console.WriteLine("fake supabase " + all);
@@ -88,6 +119,8 @@ function New-KitSandbox([string]$leaf = 'kit', [string]$ref = '', [switch]$KeepP
 
 function Set-SandboxEnv($psi, $sb, [hashtable]$extra) {
     foreach ($k in @($psi.EnvironmentVariables.Keys)) { if ($k -like 'KIT_*' -or $k -like 'FAKE_*') { $psi.EnvironmentVariables.Remove($k) } }
+    # some shells (CI, AI tools) set this; a person's PC does not, and it would hide planted-file problems
+    $psi.EnvironmentVariables.Remove('NoDefaultCurrentDirectoryInExePath')
     $psi.EnvironmentVariables['PATH'] = "$($sb.fakes);$env:SystemRoot\System32;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
     $psi.EnvironmentVariables['USERPROFILE'] = $sb.home
     $psi.EnvironmentVariables['LOCALAPPDATA'] = $sb.local

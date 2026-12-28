@@ -14,6 +14,7 @@ $kit = Split-Path -Parent $PSScriptRoot
 $script:child = $null
 $script:childLog = $null
 $script:childAct = ''
+$script:childExport = $null
 $script:runSeq = 0
 $script:mutex = New-Object Threading.Mutex($false, 'Local\SoDamSupabaseKitJob')
 $script:held = $false
@@ -31,6 +32,8 @@ $script:listener = $null
 # 검은 창과 창 안 실행이 다시 대시보드를 띄우지 않도록 표시
 $env:KIT_CLASSIC = '1'
 $env:KIT_FROM_START = '1'
+# 작업 폴더에 같은 이름의 실행 파일이 있어도 cmd 가 그것을 실행하지 않게 합니다.
+$env:NoDefaultCurrentDirectoryInExePath = '1'
 
 # 방금 설치한 도구가 보이도록 PATH 를 다시 읽습니다. 지금 PATH 가 항상 먼저입니다.
 function Get-FreshPath {
@@ -50,6 +53,11 @@ function Get-SupabasePath {
 
 function Test-ChildRunning {
     if ($script:child -and -not $script:child.HasExited) { return $true }
+    # 실패했거나 중지한 내보내기의 덜 만들어진 파일은 남기지 않습니다(이번 작업이 만든 새 파일만).
+    if ($script:child -and $script:childExport -and $script:child.ExitCode -ne 0) {
+        Remove-Item -LiteralPath $script:childExport -Force -ErrorAction SilentlyContinue
+        $script:childExport = $null
+    }
     if ($script:held) { try { $script:mutex.ReleaseMutex() } catch {}; $script:held = $false }
     return $false
 }
@@ -62,13 +70,27 @@ function Start-Run([string]$act, $spec) {
     $script:runSeq++
     $script:childAct = $act
     $script:childLog = Join-Path $WorkDir ('run-' + $script:runSeq + '.log')
+    $script:childExport = $null
+    $dir = $kit
+    if ($spec.dir) { $dir = $spec.dir }
+    if ($spec.export) {
+        $script:childExport = Join-Path $dir $spec.export
+        $box = Split-Path -Parent $script:childExport
+        [IO.Directory]::CreateDirectory($box) | Out-Null
+        # 내려받은 데이터가 git 에 올라가지 않게 폴더 전체를 제외합니다.
+        $ignore = Join-Path $box '.gitignore'
+        if (-not (Test-Path -LiteralPath $ignore)) { [IO.File]::WriteAllText($ignore, "*`r`n") }
+    }
+    # 결과가 파일인 명령은 안내 글만 화면에, 결과는 파일에 씁니다.
+    $redirect = ' >"' + $script:childLog + '" 2>&1'
+    if ($spec.out) { $redirect = ' >"' + $spec.out + '" 2>"' + $script:childLog + '"' }
     $psi = New-Object Diagnostics.ProcessStartInfo
     $psi.FileName = $env:ComSpec
-    $psi.Arguments = '/d /c ""' + $spec.target + '" ' + $spec.args + ' >"' + $script:childLog + '" 2>&1"'
+    $psi.Arguments = '/d /c ""' + $spec.target + '" ' + $spec.args + $redirect + '"'
     $psi.UseShellExecute = $false
     $psi.CreateNoWindow = $true
     $psi.RedirectStandardInput = $true
-    $psi.WorkingDirectory = $kit
+    $psi.WorkingDirectory = $dir
     foreach ($k in $spec.env.Keys) { $psi.EnvironmentVariables[$k] = [string]$spec.env[$k] }
     $script:child = [Diagnostics.Process]::Start($psi)
     $script:child.StandardInput.Close()
@@ -81,28 +103,41 @@ function Stop-Tree($p) {
     }
 }
 
+# 다른 창까지 포함해, 지금 창 안에서 돌고 있는 작업이 없는지 확인합니다.
+function Test-KitJobFree {
+    if (Test-ChildRunning) { return $false }
+    try { if (-not $script:mutex.WaitOne(0)) { return $false } }
+    catch [Threading.AbandonedMutexException] {}
+    $script:mutex.ReleaseMutex()
+    return $true
+}
+
 # 작업을 가진 서버만 신호를 확인합니다.
 function Watch-Stop {
     if ((Test-ChildRunning) -and $script:stopEvent.WaitOne(0)) { Stop-Tree $script:child }
 }
 
-# 명령을 실행해 표준 출력만 받습니다. 실패하거나 시간이 넘으면 $null.
-function Invoke-KitCapture([string]$exe, [string]$argLine, [int]$timeoutMs) {
+# 명령을 실행해 출력을 받습니다. 시간이 넘으면 $null. $withErrors 면 오류 글도 함께 받습니다.
+function Invoke-KitCapture([string]$exe, [string]$argLine, [int]$timeoutMs, [bool]$withErrors = $false) {
     $out = Join-Path $WorkDir 'capture.tmp'
+    $err = $(if ($withErrors) { '2>&1' } else { '2>nul' })
     $psi = New-Object Diagnostics.ProcessStartInfo
     $psi.FileName = $env:ComSpec
-    $psi.Arguments = '/d /c ""' + $exe + '" ' + $argLine + ' >"' + $out + '" 2>nul"'
+    $psi.Arguments = '/d /c ""' + $exe + '" ' + $argLine + ' >"' + $out + '" ' + $err + '"'
     $psi.UseShellExecute = $false
     $psi.CreateNoWindow = $true
     $psi.RedirectStandardInput = $true
-    $psi.WorkingDirectory = $kit
+    $work = Get-KitWorkDir $kit
+    $psi.WorkingDirectory = $work.dir
+    if ($work.chosen) { $psi.EnvironmentVariables['SUPABASE_WORKDIR'] = $work.dir }
     $psi.EnvironmentVariables['NO_COLOR'] = '1'
     try {
         $p = [Diagnostics.Process]::Start($psi)
         $p.StandardInput.Close()
         if (-not $p.WaitForExit($timeoutMs)) { Stop-Tree $p; return $null }
-        if ($p.ExitCode -ne 0) { return $null }
-        return [IO.File]::ReadAllText($out, [Text.Encoding]::UTF8)
+        $text = ''
+        if (Test-Path -LiteralPath $out) { $text = [IO.File]::ReadAllText($out, [Text.Encoding]::UTF8) }
+        return @{ rc = $p.ExitCode; text = $text }
     } finally { Remove-Item -LiteralPath $out -Force -ErrorAction SilentlyContinue }
 }
 
@@ -130,7 +165,9 @@ function Read-Log([long]$from) {
     }
     $rc = $null
     if ($script:child -and $script:child.HasExited) { $rc = $script:child.ExitCode }
-    return @{ off = $off; text = $text; running = $running; rc = $rc; act = $script:childAct }
+    $file = $null
+    if (-not $running -and $rc -eq 0) { $file = $script:childExport }
+    return @{ off = $off; text = $text; running = $running; rc = $rc; act = $script:childAct; file = $file }
 }
 
 function Send-Reply($ctx, [string]$body, [string]$type, [int]$code, [string]$csp) {
@@ -150,6 +187,27 @@ function Send-Json($ctx, $obj, [int]$code = 200) {
     Send-Reply $ctx (ConvertTo-Json -InputObject $obj -Compress -Depth 6) 'application/json' $code ''
 }
 
+# 폴더 선택 창. 브라우저 창 뒤에 숨지 않도록 '맨 위' 창을 주인으로 둡니다. 취소하면 ''.
+function Show-KitFolderPicker([string]$start) {
+    Add-Type -AssemblyName System.Windows.Forms
+    $owner = New-Object Windows.Forms.Form -Property @{ TopMost = $true; ShowInTaskbar = $false; Opacity = 0; StartPosition = 'CenterScreen' }
+    $dlg = New-Object Windows.Forms.FolderBrowserDialog
+    $dlg.Description = '내 작업 폴더를 고르세요. 내 앱의 코드가 있는 폴더나 새로 만든 빈 폴더가 좋아요.'
+    $dlg.ShowNewFolderButton = $true
+    if (Test-Path -LiteralPath $start) { $dlg.SelectedPath = $start }
+    try {
+        $owner.Show(); $owner.Activate()
+        try { $answer = $dlg.ShowDialog($owner) }
+        catch {
+            # 바탕 화면 연결이 깨진 PC에서는 기본 시작 위치를 못 엽니다. '내 PC' 부터 보여 줍니다.
+            $dlg.RootFolder = [Environment+SpecialFolder]::MyComputer
+            $answer = $dlg.ShowDialog($owner)
+        }
+        if ($answer -eq [Windows.Forms.DialogResult]::OK) { return $dlg.SelectedPath }
+        return ''
+    } finally { $dlg.Dispose(); $owner.Dispose() }
+}
+
 function Handle-Api($ctx, [string]$path, $req) {
     switch -CaseSensitive ($path) {
         '/api/ping' { $script:lastPing = Get-Date; $script:byeAt = $null; Send-Json $ctx @{ ok = $true }; return }
@@ -166,11 +224,52 @@ function Handle-Api($ctx, [string]$path, $req) {
             $env:Path = Get-FreshPath
             $cli = Get-SupabasePath
             if (-not $cli) { Send-Json $ctx @{ err = 'notinstalled' } 409; return }
-            $text = Invoke-KitCapture $cli 'projects list --output-format json' 30000
+            if ((Get-KitWorkDir $kit).missing) { Send-Json $ctx @{ err = 'workdir' } 409; return }
+            $res = Invoke-KitCapture $cli 'projects list --output-format json' 30000
             $list = $null
-            if ($null -ne $text) { $list = ConvertFrom-KitProjects $text }
+            if ($res -and $res.rc -eq 0) { $list = ConvertFrom-KitProjects $res.text }
             if ($null -eq $list) { Send-Json $ctx @{ err = 'list' } 502; return }
             Send-Json $ctx @{ projects = $list }; return
+        }
+        '/api/push-preview' {
+            # 읽기만 합니다(--dry-run). 실제 반영은 사람이 확인한 뒤 검은 창에서 합니다.
+            if (-not (Test-KitJobFree)) { Send-Json $ctx @{ err = 'busy' } 409; return }
+            $env:Path = Get-FreshPath
+            $cli = Get-SupabasePath
+            if (-not $cli) { Send-Json $ctx @{ err = 'notinstalled' } 409; return }
+            if ((Get-KitWorkDir $kit).missing) { Send-Json $ctx @{ err = 'workdir' } 409; return }
+            # 화면에 보여 준 것과 같은 프로젝트를 못박습니다(환경 변수가 다른 곳을 가리켜도).
+            $ref = (Get-KitLink (Get-KitProjectDir $kit)).ref
+            if (-not $ref) { Send-Json $ctx @{ err = 'notlinked' } 409; return }
+            $res = Invoke-KitCapture $cli "db push --remote=$ref --dry-run" 60000 $true
+            $preview = $null
+            if ($res -and $res.rc -eq 0) { $preview = ConvertFrom-KitPushPreview $res.text }
+            if ($preview) { Send-Json $ctx $preview; return }
+            $tail = ''
+            if ($res) { $tail = (@($res.text -split "`r?`n" | Where-Object { $_.Trim() }) | Select-Object -Last 3) -join "`n" }
+            Send-Json $ctx @{ err = 'preview'; detail = $tail } 502; return
+        }
+        '/api/names' {
+            # 삭제·배포 화면에 보여 줄 이름 목록. 읽기만 합니다.
+            $kind = [string]$req.QueryString['kind']
+            if (@('func', 'secret', 'localfunc') -cnotcontains $kind) { Send-Json $ctx @{ err = 'kind' } 400; return }
+            if ((Get-KitWorkDir $kit).missing) { Send-Json $ctx @{ err = 'workdir' } 409; return }
+            $root = Get-KitProjectDir $kit
+            $link = Get-KitLink $root
+            if (-not $link.ref) { Send-Json $ctx @{ err = 'notlinked' } 409; return }
+            $target = $(if ($link.name) { $link.name } else { $link.ref })
+            if ($kind -ceq 'localfunc') { Send-Json $ctx @{ names = (Get-KitLocalFunctions $root); ref = $link.ref; target = $target }; return }
+            $env:Path = Get-FreshPath
+            $cli = Get-SupabasePath
+            if (-not $cli) { Send-Json $ctx @{ err = 'notinstalled' } 409; return }
+            $cmd = $(if ($kind -ceq 'func') { 'functions' } else { 'secrets' })
+            $res = Invoke-KitCapture $cli "$cmd list --remote=$($link.ref) --output-format json" 30000
+            $names = $null
+            if ($res -and $res.rc -eq 0) {
+                $names = ConvertFrom-KitNames $res.text $cmd $(if ($kind -ceq 'func') { 'slug' } else { 'name' }) (Get-KitNamePattern $kind)
+            }
+            if ($null -eq $names) { Send-Json $ctx @{ err = 'list' } 502; return }
+            Send-Json $ctx @{ names = $names; ref = $link.ref; target = $target }; return
         }
         '/api/log' {
             $from = [long]0
@@ -189,7 +288,7 @@ function Handle-Api($ctx, [string]$path, $req) {
             $env:Path = Get-FreshPath
             $spec = Get-KitRunSpec ([string]$body.act) $body $kit (Get-SupabasePath)
             if ($spec.error) {
-                Send-Json $ctx @{ err = $spec.error } $(if ($spec.error -eq 'notinstalled') { 409 } else { 400 }); return
+                Send-Json $ctx @{ err = $spec.error } $(if (@('notinstalled', 'notlinked', 'target', 'workdir') -ccontains $spec.error) { 409 } else { 400 }); return
             }
             if (Start-Run ([string]$body.act) $spec) { Send-Json $ctx @{ ok = $true } } else { Send-Json $ctx @{ err = 'busy' } 409 }
             return
@@ -209,23 +308,27 @@ function Handle-Api($ctx, [string]$path, $req) {
         '/api/menu' {
             $n = [string]$body.n
             if ($n -cnotmatch '^([1-9]|[1-3][0-9]|4[01])\z') { Send-Json $ctx @{ err = 'n' } 400; return }
-            $item = Get-KitMenu | Where-Object { $_.n -eq [int]$n }
-            if ($item.risk -and -not (($body.confirm -is [bool]) -and $body.confirm)) { Send-Json $ctx @{ err = 'confirm' } 400; return }
-            # --one: 그 작업만 하고 끝. --confirmed: 창에서 이미 확인함. --ref: 창에서 고른 프로젝트.
-            $extra = ' --one'
-            if ($item.risk) { $extra += ' --confirmed' }
-            elseif ($n -eq '7' -and $body.ref) {
-                if ([string]$body.ref -cnotmatch '^[a-z]{20}\z') { Send-Json $ctx @{ err = 'ref' } 400; return }
-                $extra += ' --ref ' + [string]$body.ref
-            }
+            if ((Get-KitWorkDir $kit).missing) { Send-Json $ctx @{ err = 'workdir' } 409; return }
+            $spec = Get-KitMenuSpec ([int]$n) $body $kit
+            if ($spec.error) { Send-Json $ctx @{ err = $spec.error } $(if (@('target', 'notlinked') -ccontains $spec.error) { 409 } else { 400 }); return }
+            if (-not (Test-KitJobFree)) { Send-Json $ctx @{ err = 'busy' } 409; return }
             $env:Path = Get-FreshPath
-            Start-Process -FilePath $env:ComSpec -ArgumentList ('/d /k ""' + (Join-Path $kit 'RUN.bat') + '" --menu ' + $n + $extra + '"') -WorkingDirectory $env:SystemRoot
+            Start-Process -FilePath $env:ComSpec -ArgumentList ('/d /k ""' + (Join-Path $kit 'RUN.bat') + '" ' + $spec.args + '"') -WorkingDirectory $env:SystemRoot
             Send-Json $ctx @{ ok = $true }; return
         }
         '/api/open' {
             $kind = [string]$body.kind
             switch -CaseSensitive ($kind) {
-                'dir' { Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $kit + '"') }
+                'dir' {
+                    $w = Get-KitWorkDir $kit
+                    if ($w.missing) { Send-Json $ctx @{ err = 'none' } 404; return }
+                    Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $w.dir + '"')
+                }
+                'exports' {
+                    $d = Join-Path (Get-KitProjectDir $kit) 'supabase-exports'
+                    if ((Get-KitWorkDir $kit).missing -or -not (Test-Path -LiteralPath $d)) { Send-Json $ctx @{ err = 'none' } 404; return }
+                    Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $d + '"')
+                }
                 'guide' {
                     $g = Join-Path $kit '왕초보가이드.md'
                     if (-not (Test-Path -LiteralPath $g)) { Send-Json $ctx @{ err = 'none' } 404; return }
@@ -235,6 +338,19 @@ function Handle-Api($ctx, [string]$path, $req) {
                 'supabase' { Start-Process -FilePath 'https://supabase.com/dashboard' }
                 default { Send-Json $ctx @{ err = 'kind' } 400; return }
             }
+            Send-Json $ctx @{ ok = $true }; return
+        }
+        '/api/workdir' {
+            # 작업 폴더 고르기 · 되돌리기. 작업이 도는 중에는 바꾸지 않습니다.
+            if (-not (Test-KitJobFree)) { Send-Json $ctx @{ err = 'busy' } 409; return }
+            if (($body.reset -is [bool]) -and $body.reset) { Clear-KitWorkDir; Send-Json $ctx @{ ok = $true }; return }
+            $path = [string]$body.path
+            if (($body.pick -is [bool]) -and $body.pick) {
+                $path = Show-KitFolderPicker (Get-KitWorkDir $kit).dir
+                if (-not $path) { Send-Json $ctx @{ ok = $true; cancelled = $true }; return }
+            }
+            $why = Set-KitWorkDir $path
+            if ($why) { Send-Json $ctx @{ err = $why } 400; return }
             Send-Json $ctx @{ ok = $true }; return
         }
         '/api/unblock' {

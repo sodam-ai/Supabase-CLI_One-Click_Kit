@@ -60,7 +60,11 @@ function Compare-Classic($bat, $stdin, $name) {
     Assert ((@($a.calls) -join '|') -eq (@($b.calls) -join '|')) "$name same commands: [$($a.calls -join '|')] vs [$($b.calls -join '|')]"
     # one intentional addition since v1.1.0: the uninstall list now names the local DB data
     $now = [regex]::Replace($b.out, '(?m)^.*- Local DB data of the project in this folder.*\r?\n', '')
-    Assert ($a.out.Replace($old.base, '<b>') -eq $now.Replace($new.base, '<b>')) "$name same screen"
+    $was = [regex]::Replace($a.out, '(?m)^  To also remove Docker images[^\r\n]*\r?\n    docker system prune -a\r?\n', "<docker-advice>`r`n")
+    $now = [regex]::Replace($now, '(?m)^  Docker images are kept\.[^\r\n]*\r?\n(    [^\r\n]*\r?\n){2}', "<docker-advice>`r`n")
+    $was = $was.Replace('6. 새 프로젝트 만들기 (Init New Project)', '6. 이 폴더 준비하기 (Init - local setup)')
+    $was = $was.Replace('20. 대기분 적용 (Apply Pending Migrations)', '20. 내 컴퓨터 DB에 새 변경 적용 (Apply to local DB)')
+    Assert ($was.Replace($old.base, '<b>') -eq $now.Replace($new.base, '<b>')) "$name same screen"
 }
 Compare-Classic 'RUN.bat' "7`r`nabcdefghijklmnopqrst`r`n`r`n0`r`n0`r`n0`r`n" 'menu 7 link'
 Compare-Classic 'UNINSTALL.bat' "Y`r`nN`r`nN`r`n`r`n" 'uninstall'
@@ -107,6 +111,21 @@ $r = Invoke-Bat2 $sb 'RUN.bat' '--menu 2 --one' $win
 Assert (Has $r 'supabase logout --yes') 'logout from the dashboard: no Y/N'
 $r = Invoke-Bat2 $sb 'RUN.bat' '--menu 7 --one --ref abcdefghijklmnopqrst' $win
 Assert ($r.calls -match 'link --project-ref abcdefghijklmnopqrst') "link keeps the chosen project: $($r.calls -join '|')"
+
+# --- a risky job from the window acts on the project it showed, whatever is linked by now
+$p = 'abcdefghijklmnopqrst'
+foreach ($case in @(
+    @('12 --one --confirmed', '', "supabase db pull --remote=$p"),
+    @('13 --one --confirmed', '', "supabase db push --remote=$p"),
+    @('24 --one --confirmed', "1`r`n", "supabase functions deploy --remote=$p"),
+    @('24 --one --confirmed', "2`r`nhello`r`n", "supabase functions deploy hello --remote=$p"),
+    @('26 --one', "myfunc`r`nY`r`n", "supabase functions delete myfunc --remote=$p"),
+    @('31 --one --confirmed', "KEY=value`r`n", "supabase secrets set KEY=value --remote=$p"),
+    @('32 --one', "API_KEY`r`n", "supabase secrets unset API_KEY --remote=$p"),
+    @('39 --one --confirmed', "1`r`n", "supabase domains get --remote=$p"))) {
+    $r = Invoke-Bat2 $sb 'RUN.bat' "--menu $($case[0]) --ref $p" $win $case[1]
+    Assert (Has $r $case[2]) "pinned: $($case[2]) (got $(@($r.calls) -join '|'))"
+}
 
 # --- old console still the same for the functions that changed
 Compare-Classic 'RUN.bat' "13`r`nY`r`nYES`r`n`r`n0`r`n0`r`n0`r`n" 'menu 13 push'
@@ -193,5 +212,85 @@ $s = Sent 41 @('secrets set "A=two words" B=%x%', 'Y')
 Assert ($s.sent -eq '[secrets][set][A=two words][B=%x%]') "custom command keeps the typed quoting (got $($s.sent))"
 $s = Sent 26 @('my-func', 'Y')
 Assert ($s.sent -eq '[functions][delete][my-func]') "normal function name unchanged (got $($s.sent))"
+
+
+# ---- stage 0: advice that can hurt other work is gone
+$sb = New-KitSandbox
+$r = Invoke-Bat2 $sb 'UNINSTALL.bat' '' (With $gui @{ KIT_UN_DATA = '0' })
+Assert ($r.out -notmatch 'system prune') 'uninstall never suggests docker system prune'
+Assert ($r.out -match 'Docker Desktop') 'uninstall says where to remove only the supabase images'
+Assert (-not ([IO.File]::ReadAllText("$script:KitRoot\lib\start.ps1") -match '백신 잠깐 끄')) 'never tells people to switch antivirus off'
+
+# ---- stage 0: typed command (41) is checked without being run by the check itself
+$sb = New-KitSandbox
+Assert-Isolated $sb
+$s = Sent 41 @('projects list & supabase db reset', 'N')
+Assert ($s.sent -eq '') "nothing typed runs before the person says yes (ran: $($s.sent))"
+foreach ($c in 'storage rm ss:///a/b', 'stop --no-backup', 'migration repair 1', 'sso remove x', 'db query "drop table t"', 'DB RESET', 'secrets set A=1', 'migration squash', 'migration down') {
+    $s = Sent 41 @($c, 'N')
+    Assert ($s.sent -eq '' -and $s.out -match 'DANGER') "asks before: $c (got $($s.sent))"
+}
+foreach ($c in 'projects list', 'storage ls ss:///forms', 'inspect db bloat') {
+    $s = Sent 41 @($c)
+    Assert ($s.sent -ne '' -and $s.out -notmatch 'DANGER') "no question for: $c"
+}
+
+# ---- stage 0: the one-job black window says what really happened
+$sb = New-KitSandbox
+Assert-Isolated $sb
+$win = @{ KIT_CLASSIC = '1'; KIT_FROM_START = '1' }
+$r = Invoke-Bat2 $sb 'RUN.bat' '--menu 27 --one' $win
+Assert ($r.out -match '끝났어요' -and $r.out -notmatch '실패했어요|실행하지 않') 'success says done'
+$r = Invoke-Bat2 $sb 'RUN.bat' '--menu 27 --one' (With $win @{ FAKE_FAIL = 'projects' })
+Assert ($r.out -match '실패했어요' -and $r.out -notmatch '끝났어요') 'failure says failed'
+$r = Invoke-Bat2 $sb 'RUN.bat' '--menu 2 --one' (With $win @{ FAKE_LOGOUTFAIL = '1' })
+Assert ($r.out -match '실패했어요') 'failed logout says failed'
+$r = Invoke-Bat2 $sb 'RUN.bat' '--menu 13 --one' $win "N`r`n"
+Assert ($r.out -match '실행하지 않' -and $r.out -notmatch '끝났어요') 'cancel says nothing ran'
+$r = Invoke-Bat2 $sb 'RUN.bat' '--menu 18 --one' $win "`r`n"
+Assert ($r.out -match '실행하지 않') 'empty input says nothing ran'
+$r = Invoke-Bat2 $sb 'RUN.bat' '--menu 10 --one' (With $win @{ FAKE_STOPFAIL = '1' }) "1`r`n"
+Assert ($r.out -match '실패했어요') 'a failed stop says failed'
+
+# ---- stage 3: a chosen work folder
+$sb = New-KitSandbox
+Assert-Isolated $sb
+$win = @{ KIT_CLASSIC = '1'; KIT_FROM_START = '1'; FAKE_WHERE = '1' }
+$mine = "$($sb.base)\내 작업 (1) & x"
+$cfg = "$($sb.local)\SoDamSupabaseKit"
+[IO.Directory]::CreateDirectory($mine) | Out-Null
+[IO.Directory]::CreateDirectory($cfg) | Out-Null
+$r = Invoke-Bat2 $sb 'RUN.bat' '--menu 11 --one' $win
+Assert ($r.out -match [regex]::Escape("where=$($sb.kit)|")) 'nothing chosen: runs in the kit folder'
+[IO.File]::WriteAllText("$cfg\workdir.txt", "$mine`r`n", [Text.Encoding]::GetEncoding(949))
+# a file in the work folder must never run in place of the real tool
+foreach ($x in 'supabase.bat', 'supabase.cmd', 'scoop.bat', 'npm.bat', 'findstr.bat', 'where.bat') { [IO.File]::WriteAllText("$mine\$x", "@echo PLANTED-$x`r`n") }
+$r = Invoke-Bat2 $sb 'RUN.bat' '--menu 11 --one' $win
+Assert ($r.out -match [regex]::Escape("where=$mine|$mine|status")) "black window runs in the chosen folder ($($r.out -split "`n" | Where-Object { $_ -match 'where=' }))"
+$r = Invoke-Bat2 $sb 'UNINSTALL.bat' '' $win "Y`r`nY`r`nN`r`nN`r`n"
+Assert ($r.out -match [regex]::Escape("where=$mine|$mine|stop --no-backup")) "uninstall stops the chosen folder's local DB"
+Assert ($r.out -match [regex]::Escape($mine)) 'uninstall says which folder'
+Assert ($r.out -notmatch 'PLANTED') "uninstall ignores files in the work folder ($($r.out -split "`n" | Where-Object { $_ -match 'PLANTED' }))"
+$r = Invoke-Bat2 $sb 'RUN.bat' '--menu 11 --one' $win
+Assert ($r.out -notmatch 'PLANTED') 'black window ignores files in the work folder'
+$start = @{ FAKE_WHERE = '1' }
+# the arrow menu reads the keyboard itself: in the sandbox copy only, let it read the typed number
+$sp1 = "$($sb.kit)\lib\start.ps1"
+$code = [IO.File]::ReadAllText($sp1) -replace '\$choice = Show-Menu [^\r\n]*', '$$choice = (Read-Host); if (-not $$choice) { $$choice = ''0'' }'
+# chcp swallows redirected input (the sandbox removes it from the .bat copies for the same reason)
+$code = $code -replace 'chcp 65001 > \$null 2>&1', '$$null = 0'
+[IO.File]::WriteAllText($sp1, $code, (New-Object Text.UTF8Encoding($true)))
+$r = Invoke-Bat2 $sb '시작하기.bat' '--classic' $start "3`r`nY`r`n`r`n0`r`n"
+Assert ($r.out -match [regex]::Escape("where=$mine|$mine|init") -and $r.out -notmatch 'PLANTED') "start screen: prepares the chosen folder ($($r.out -split "`n" | Where-Object { $_ -match 'where=|PLANTED' }))"
+Remove-Item -LiteralPath $mine -Recurse -Force
+$r = Invoke-Bat2 $sb '시작하기.bat' '--classic' $start "3`r`nN`r`n`r`n0`r`n"
+Assert ($r.out -match '작업 폴더를 찾을 수 없' -and @($r.calls | Where-Object { $_ -eq 'supabase init' }).Count -eq 0 -and (Test-Path -LiteralPath "$cfg\workdir.txt")) 'start screen: stops and keeps the setting when not confirmed'
+$r = Invoke-Bat2 $sb '시작하기.bat' '--classic' $start "3`r`nY`r`n`r`n0`r`n"
+Assert (-not (Test-Path -LiteralPath "$cfg\workdir.txt") -and @($r.calls | Where-Object { $_ -eq 'supabase init' }).Count -eq 0) 'start screen: back to the kit folder only when the person says so'
+[IO.File]::WriteAllText("$cfg\workdir.txt", "$mine`r`n", [Text.Encoding]::GetEncoding(949))
+foreach ($case in @(@('RUN.bat', '--menu 11 --one'), @('RUN.bat', '--menu 14 --one --confirmed'), @('UNINSTALL.bat', ''))) {
+    $r = Invoke-Bat2 $sb $case[0] $case[1] $win "Y`r`nY`r`nY`r`nY`r`n"
+    Assert ($r.out -match '작업 폴더를 찾을 수 없' -and @($r.calls | Where-Object { $_ -like 'supabase *' -and $_ -notlike 'supabase --version' }).Count -eq 0) "$($case[0]) $($case[1]): stops when the chosen folder is gone (calls: $($r.calls -join ','))"
+}
 
 Complete-Tests
