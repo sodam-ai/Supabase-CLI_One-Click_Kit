@@ -52,6 +52,24 @@ public class Fake {
       if (all == "--version") { Console.WriteLine("3.4.0"); return 0; }
       string here = Path.GetDirectoryName(me);
       string modeFile = Path.Combine(here, "push-mode.txt");
+      string failFile = Path.Combine(here, "fail.txt");
+      bool fail = File.Exists(failFile) && all.StartsWith(File.ReadAllText(failFile).Trim());
+      if (all == "functions list --remote=abcdefghijklmnopqrst --output-format json") {
+        Console.WriteLine("{\"functions\":[{\"slug\":\"hello\"},{\"slug\":\"send-mail\"},{\"slug\":\"-evil\"}]}"); return fail ? 1 : 0;
+      }
+      if (all == "secrets list --remote=abcdefghijklmnopqrst --output-format json") {
+        Console.WriteLine("{\"secrets\":[{\"name\":\"API_KEY\"},{\"name\":\"SUPABASE_URL\"}]}"); return fail ? 1 : 0;
+      }
+      if (all.StartsWith("gen types typescript --remote=")) {
+        Console.WriteLine("export type Database = {}");
+        Console.Error.WriteLine("fake: progress note");
+        return fail ? 1 : 0;
+      }
+      if (all.StartsWith("db dump ")) {
+        int f = Array.IndexOf(a, "-f");
+        File.WriteAllText(a[f + 1], "-- fake dump");
+        if (fail) { Console.Error.WriteLine("fake: dump stopped"); return 1; }
+      }
       if (all == "db push --remote --dry-run") {
         string mode = File.Exists(modeFile) ? File.ReadAllText(modeFile).Trim() : "list";
         Console.Error.WriteLine("DRY RUN: migrations will *not* be pushed to the database.");

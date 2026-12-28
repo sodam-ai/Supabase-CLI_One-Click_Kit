@@ -47,7 +47,7 @@ section{display:flex;flex-direction:column;gap:18px}
 .row{display:grid;grid-template-columns:110px minmax(0,1fr);gap:14px;padding:14px 0;align-items:center}
 .row+.row{border-top:1px solid var(--line)}
 .row[hidden]+.row{border-top:0}
-#run-result .btns{margin-top:10px}
+#run-result{display:flex;flex-direction:column;gap:10px}
 .btns{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .btn{padding:8px 16px;border-radius:11px;border:1px solid var(--line2);background:#fff;font-weight:600;font-size:14.5px}
 .btn:hover:not(:disabled){border-color:var(--pri);background:var(--pri-t)}
@@ -71,6 +71,23 @@ section{display:flex;flex-direction:column;gap:18px}
 #log-box summary{cursor:pointer;font-weight:600;margin-bottom:8px}
 #log-box .btns{margin-top:8px}
 #dlg-body{white-space:pre-line;overflow-wrap:anywhere;max-height:52vh;overflow:auto}
+.item .t small{display:block;color:var(--ink2);font-size:12.5px;line-height:1.45}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.step{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,300px);gap:18px;align-items:center;background:var(--surf);border:1px solid var(--line);border-radius:18px;padding:18px 20px}
+.step h2{display:flex;gap:10px;align-items:center;margin-bottom:6px}
+.step h2 b{display:flex;width:28px;height:28px;border-radius:50%;align-items:center;justify-content:center;background:var(--pri);color:#fff;font-size:14px}
+.mock{border:1px solid var(--line2);border-radius:12px;overflow:hidden;background:#fff;font-size:12.5px}
+.mock .bar{display:flex;gap:5px;padding:7px 10px;background:#EDF0F8}
+.mock .bar i{width:8px;height:8px;border-radius:50%;background:#C3CBE0}
+.mock .body{padding:12px}
+.mock .line{border:1px solid var(--line);border-radius:8px;padding:6px 9px;margin-bottom:6px}
+.mock .line.on{border-color:var(--pri);background:var(--pri-t);font-weight:700}
+.mock .fake-btn{display:block;background:var(--pri);color:#fff;border-radius:9px;text-align:center;padding:8px;font-weight:700}
+.mock .tiles{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.mock .tiles .line{margin:0}
+.mock.dark{background:#0B1430;border-color:#0B1430;color:#DCE4FF;font-family:Consolas,"Malgun Gothic",monospace}
+.mock.dark .bar{background:#1A2650}
+.mock .code{color:#6FE0B0;letter-spacing:.1em}
 .check{display:flex;gap:10px;align-items:flex-start;padding:10px 0;cursor:pointer}
 .check input{width:18px;height:18px;margin:4px 0 0;flex:none;accent-color:var(--pri)}
 .check small{display:block;color:var(--ink2);font-size:13.5px}
@@ -104,6 +121,7 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
   .band{padding:18px 14px}
   .path li{font-size:12.5px}
   .row{grid-template-columns:1fr;gap:8px}
+  .step{grid-template-columns:minmax(0,1fr)}
   .panel{padding:4px 14px}
 }
 </style>
@@ -132,6 +150,7 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
         <button class="btn" data-act="open" data-kind="supabase">Supabase 사이트</button>
       </div></div>
       <div class="row" id="row-more"><h2>더 보기</h2><div class="btns">
+        <button class="btn" data-act="go" data-screen="howto">따라 하기</button>
         <button class="btn" data-act="go" data-screen="all">41개 기능 모두 보기</button>
         <button class="btn" data-act="open" data-kind="guide">설명서</button>
         <button class="btn" data-act="go" data-screen="help">문제 해결</button>
@@ -170,6 +189,8 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
   <section id="s-all" hidden>
     <div><h1>전체 기능</h1><p class="sub">'이 창'은 여기서 실행하고, 나머지는 검은 창이 그 번호로 열려요.</p></div>
     <div class="btns"><button class="btn" data-act="go" data-screen="home">처음 화면</button></div>
+    <div><h2>자주 쓰는 것</h2></div>
+    <div class="grid" id="fav-list"></div>
     <div id="all-list"></div>
   </section>
 
@@ -194,6 +215,42 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
       <button class="btn" id="link-typed" data-act="linktyped" hidden>ID 직접 입력</button>
       <button class="btn" data-act="go" data-screen="home">처음 화면</button>
     </div>
+  </section>
+
+  <section id="s-pick" hidden>
+    <div><h1 id="pick-title"></h1><p class="sub" id="pick-sub" aria-live="polite"></p></div>
+    <div class="grid" id="pick-list"></div>
+    <div class="btns">
+      <button class="btn" id="pick-window" data-act="pickwindow" hidden>검은 창에서 직접 하기</button>
+      <button class="btn" data-act="go" data-screen="home">처음 화면</button>
+    </div>
+  </section>
+
+  <section id="s-howto" hidden>
+    <div><h1>따라 하기</h1><p class="sub">네 번이면 돼요. 그림은 실제 화면을 간단히 그린 거예요.</p></div>
+    <ol class="steps">
+      <li class="step">
+        <div><h2><b>1</b>설치하기</h2><p>파란 [설치하기]를 누르고 다음 화면에서 [설치 시작]을 누르세요. 끝날 때까지 기다리면 돼요.</p></div>
+        <div class="mock" aria-hidden="true"><div class="bar"><i></i><i></i><i></i></div><div class="body">
+          <div class="line">✓ 설치 도우미</div><div class="line">✓ Supabase CLI</div><span class="fake-btn">설치 시작</span></div></div>
+      </li>
+      <li class="step">
+        <div><h2><b>2</b>로그인</h2><p>[로그인 하기]를 누르면 검은 창이 열려요. Enter 를 누르면 브라우저가 열리고, 거기 나온 확인 코드를 복사해 검은 창에 붙여 넣은 뒤 Enter.</p></div>
+        <div class="mock dark" aria-hidden="true"><div class="bar"><i></i><i></i><i></i></div><div class="body">
+          Press Enter to open browser<br>and login automatically.<br><br>Enter your verification code:<br><span class="code">▮▮▮▮▮▮▮▮</span></div></div>
+      </li>
+      <li class="step">
+        <div><h2><b>3</b>프로젝트 연결</h2><p>[내 프로젝트 연결하기]를 누르고 목록에서 내 프로젝트를 한 번 누르세요. 아직 없으면 Supabase 사이트에서 먼저 만들어요.</p></div>
+        <div class="mock" aria-hidden="true"><div class="bar"><i></i><i></i><i></i></div><div class="body">
+          <div class="line on">우리 가게 예약앱 ✓</div><div class="line">연습용 프로젝트</div></div></div>
+      </li>
+      <li class="step">
+        <div><h2><b>4</b>할 일 고르기</h2><p>[할 수 있는 일 보기]에서 하고 싶은 일을 누르세요. '주의' 표시는 되돌리기 어려운 일이라 한 번 더 물어봐요.</p></div>
+        <div class="mock" aria-hidden="true"><div class="bar"><i></i><i></i><i></i></div><div class="body tiles">
+          <div class="line">구조 내보내기</div><div class="line">타입 만들기</div><div class="line">함수 배포 <span class="tag">주의</span></div><div class="line">온라인에 반영 <span class="tag">주의</span></div></div></div>
+      </li>
+    </ol>
+    <div class="btns"><button class="btn pri" data-act="go" data-screen="home">시작하기</button><button class="btn" data-act="open" data-kind="guide">자세한 설명서</button></div>
   </section>
 
   <section id="s-help" hidden>
@@ -238,7 +295,7 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
   'use strict';
   var TOKEN = '__KIT_TOKEN__';
   var $ = function (id) { return document.getElementById(id); };
-  var info = null, docker = null, menu = [], screen = 'home', job = null, dlg = null, misses = 0, toastTimer = 0, linkRef = '', linkListed = false, pending = false, loadNo = 0, localOpened = false;
+  var info = null, docker = null, menu = [], screen = 'home', job = null, dlg = null, misses = 0, toastTimer = 0, linkRef = '', linkListed = false, pending = false, loadNo = 0, localOpened = false, pick = null;
 
   var TITLES = {
     install: ['설치하는 중이에요', '설치를 마쳤어요', '설치를 끝내지 못했어요'],
@@ -248,7 +305,12 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
     start: ['로컬을 켜고 있어요', '로컬을 켰어요', '로컬을 켜지 못했어요'],
     stop: ['로컬을 끄고 있어요', '로컬을 껐어요', '로컬을 끄지 못했어요'],
     stopclean: ['로컬 데이터를 지우고 있어요', '로컬을 끄고 데이터를 지웠어요', '데이터를 지우지 못했어요'],
-    status: ['상태를 확인하고 있어요', '상태를 확인했어요', '상태를 확인하지 못했어요']
+    status: ['상태를 확인하고 있어요', '상태를 확인했어요', '상태를 확인하지 못했어요'],
+    delfunc: ['함수를 삭제하고 있어요', '함수를 삭제했어요', '함수를 삭제하지 못했어요'],
+    unset: ['비밀값을 삭제하고 있어요', '비밀값을 삭제했어요', '비밀값을 삭제하지 못했어요'],
+    deploy: ['함수를 올리고 있어요', '함수를 올렸어요', '함수를 올리지 못했어요'],
+    dump: ['데이터베이스를 내려받고 있어요', '파일로 저장했어요', '파일로 저장하지 못했어요'],
+    types: ['타입 파일을 만들고 있어요', '타입 파일을 만들었어요', '타입 파일을 만들지 못했어요']
   };
   var RISK = {
     12: '온라인 구조를 가져오면서 온라인의 마이그레이션 기록이 바뀔 수 있어요.',
@@ -278,7 +340,21 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
     { re: /ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|getaddrinfo|fetch failed|context deadline exceeded/i,
       text: '인터넷 연결을 확인한 뒤 다시 눌러 주세요.' }
   ];
+  // 창에서 골라서 하는 일. n 은 같은 기능의 전체 기능 번호.
+  var PICKS = {
+    delfunc: { n: 26, kind: 'func', title: '삭제할 함수 고르기', empty: '온라인에 함수가 없어요.', verb: '삭제',
+      ask: function (name) { return '함수 "' + name + '" 을(를) 온라인에서 삭제해요. 되돌릴 수 없어요. 내 컴퓨터의 파일은 남아요.'; } },
+    unset: { n: 32, kind: 'secret', title: '삭제할 비밀값 고르기', empty: '직접 넣은 비밀값이 없어요.', verb: '삭제',
+      ask: function (name) { return '비밀값 "' + name + '" 을(를) 온라인에서 삭제해요. 이 값을 쓰는 함수는 동작이 바뀔 수 있어요. 되돌릴 수 없어요.'; } },
+    deploy: { n: 24, kind: 'localfunc', title: '올릴 함수 고르기', empty: '이 폴더에 함수가 없어요. 전체 기능의 [새 함수 만들기]로 만들 수 있어요.', verb: '올리기',
+      ask: function (name) { return (name ? '함수 "' + name + '" 을(를)' : '이 폴더의 함수를 모두') + ' 온라인에 올려요. 같은 이름의 온라인 함수는 새 내용으로 바뀌어요.'; } }
+  };
+  // 자주 쓰는 것
+  var FAVORITES = [13, 12, 24, 31, 16, 33];
   var ERR = {
+    notlinked: '먼저 프로젝트를 연결해 주세요.',
+    target: '연결된 프로젝트가 바뀌었어요. 다시 골라 주세요.',
+    name: '이 이름은 여기서 처리할 수 없어요. 검은 창에서 해 주세요.',
     busy: '다른 작업이 진행 중이에요. 끝난 뒤에 다시 눌러 주세요.',
     notinstalled: '먼저 [설치]를 해 주세요.',
     ref: '프로젝트 ID는 영어 소문자 20글자예요.'
@@ -377,7 +453,7 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
 
   function show(name) {
     screen = name;
-    ['home', 'install', 'all', 'uninstall', 'link', 'help', 'run'].forEach(function (s) { $('s-' + s).hidden = s !== name; });
+    ['home', 'install', 'all', 'uninstall', 'link', 'pick', 'howto', 'help', 'run'].forEach(function (s) { $('s-' + s).hidden = s !== name; });
     if (name === 'uninstall') { ['un-data', 'un-config', 'un-npx'].forEach(function (i) { $(i).checked = false; }); }
     if (name === 'help') { docker = null; diagnose(); checkDocker(); }
     window.scrollTo(0, 0);
@@ -386,6 +462,18 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
   // ---------- all 41
   function renderMenu() {
     var box = $('all-list'), groups = [], byName = {};
+    var card = function (m) {
+      var b = el('button', 'item');
+      b.dataset.act = m.screen ? m.screen : 'menu';
+      b.dataset.n = m.n;
+      var text = el('span', 't', m.name);
+      text.append(el('small', '', m.desc));
+      b.append(el('span', 'n', String(m.n)), text);
+      if (m.risk) { b.append(el('span', 'tag', '주의')); }
+      b.append(el('span', m.screen ? 'tag win' : 'hint', m.screen ? '이 창' : '검은 창'));
+      return b;
+    };
+    $('fav-list').replaceChildren.apply($('fav-list'), FAVORITES.map(function (n) { return card(menu.filter(function (m) { return m.n === n; })[0]); }));
     menu.forEach(function (m) {
       if (!byName[m.group]) { byName[m.group] = []; groups.push(m.group); }
       byName[m.group].push(m);
@@ -395,15 +483,7 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
       var head = el('h2', '', g);
       head.style.margin = '18px 0 8px';
       var grid = el('div', 'grid');
-      byName[g].forEach(function (m) {
-        var b = el('button', 'item');
-        b.dataset.act = m.screen ? m.screen : 'menu';
-        b.dataset.n = m.n;
-        b.append(el('span', 'n', String(m.n)), el('span', 't', m.name));
-        if (m.risk) { b.append(el('span', 'tag', '주의')); }
-        b.append(el('span', m.screen ? 'tag win' : 'hint', m.screen ? '이 창' : '검은 창'));
-        grid.append(b);
-      });
+      byName[g].forEach(function (m) { grid.append(card(m)); });
       box.append(head, grid);
     });
   }
@@ -585,11 +665,11 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
       }
       mine.off = d.off;
       if (d.running || d.rc === null) { setTimeout(function () { poll(mine); }, 500); }
-      else { finish(mine, d.rc); }
+      else { finish(mine, d.rc, d.file); }
     }).catch(function () { setTimeout(function () { poll(mine); }, 1500); });
   }
   function note(cls, text) { $('run-result').append(el('div', 'note ' + cls, text)); }
-  function finish(mine, rc) {
+  function finish(mine, rc, file) {
     var act = mine.act, ok = rc === 0;
     $('run-stop').hidden = true;
     $('run-home').hidden = false;
@@ -600,12 +680,21 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
     else if (act === 'uninstall' && rc === 3) { note('warn', '로컬 DB 데이터를 지우지 못해 제거를 멈췄어요. Docker Desktop을 켠 뒤 다시 하거나, [로컬 DB 데이터 삭제]를 빼고 제거해 주세요.'); }
     else if (act === 'uninstall' && rc === 2) { note('warn', 'Supabase CLI가 아직 남아 있어요. 다른 방법(npm 등)으로 설치한 경우 직접 지워야 해요.'); }
     else { explain(mine.text); }
+    if (ok && file) {
+      note('info', '저장한 파일: ' + file);
+      if (/\\data-[^\\]*\.sql$/.test(file)) { note('warn', '이 파일에는 개인정보가 들어 있을 수 있어요. 남에게 보내지 마세요.'); }
+      var openBox = el('div', 'btns'), openButton = el('button', 'btn pri', '저장한 폴더 열기');
+      openButton.dataset.act = 'open';
+      openButton.dataset.kind = 'exports';
+      openBox.append(openButton);
+      $('run-result').append(openBox);
+    }
     if (mine.text.indexOf('[KIT:CONFIG_LEFT]') >= 0) { note('warn', '설정 폴더를 다 지우지 못했어요. 로그인 정보가 남아 있을 수 있으니 아래 내용의 폴더를 직접 지워 주세요.'); }
     if (mine.text.indexOf('[KIT:DATA_SKIPPED]') >= 0) { note('warn', 'Supabase CLI를 찾지 못해 로컬 DB 데이터는 지우지 못했어요.'); }
     if (mine.text.indexOf('[KIT:LOGOUT_FAILED]') >= 0) { note('warn', '로그아웃하지 못했어요. 로그인 정보가 남아 있을 수 있어요. 윈도우 자격 증명 관리자에서 supabase 항목을 확인해 주세요.'); }
     if (act === 'link' && !ok) { $('run-menu7').hidden = false; note('info', '비밀번호를 물어보는 프로젝트는 검은 창에서 연결해 주세요.'); }
     refresh().then(function () {
-      if (act === 'uninstall' || act === 'stop' || act === 'stopclean' || act === 'status' || act === 'start') { return; }
+      if (['uninstall', 'stop', 'stopclean', 'status', 'start', 'delfunc', 'unset', 'deploy', 'dump', 'types'].indexOf(act) >= 0) { return; }
       if (job !== mine) { return; }
       var step = nextStep();
       $('run-next').textContent = '다음: ' + step.label;
@@ -671,6 +760,72 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
     }).catch(function () { if (still()) { unknown(''); } });
   }
 
+  // ---------- 연결된 온라인 프로젝트를 대상으로 창 안에서 하는 일
+  // 방금 검은 창에서 연결했을 수 있으니 다시 읽고, 연결이 없으면 연결 화면으로 보냅니다.
+  function needLink(then) {
+    if (!info.installed) { toast(ERR.notinstalled); return; }
+    refresh().then(function () {
+      if (!info.linkedRef) { toast(ERR.notlinked); actions.link(); return; }
+      then();
+    }).catch(failed);
+  }
+  function pickItem(name, text, hint) {
+    var b = el('button', 'item');
+    b.dataset.act = 'choose';
+    b.dataset.name = name;
+    var t = el('span', 't', text);
+    if (hint) { t.append(el('small', '', hint)); }
+    b.append(t);
+    return b;
+  }
+  function openPick(act) {
+    needLink(function () {
+      var p = PICKS[act], mine = ++loadNo, list = $('pick-list');
+      pick = { act: act, ref: '', target: '' };
+      job = null;
+      list.replaceChildren();
+      $('pick-title').textContent = p.title;
+      $('pick-sub').textContent = '목록을 불러오는 중이에요...';
+      $('pick-window').hidden = true;
+      show('pick');
+      api('/api/names?kind=' + p.kind).then(function (r) {
+        if (mine !== loadNo) { return; }
+        $('pick-window').hidden = false;
+        if (r.code !== 200) { $('pick-sub').textContent = ERR[r.data.err] || '목록을 불러오지 못했어요. 로그인과 인터넷을 확인해 주세요.'; return; }
+        var names = [].concat(r.data.names);
+        pick.ref = r.data.ref;
+        pick.target = r.data.target;
+        if (!names.length) { $('pick-sub').textContent = p.empty; return; }
+        $('pick-sub').textContent = '대상: ' + r.data.target + ' (인터넷 프로젝트) · 누르면 한 번 더 확인해요.';
+        if (act === 'deploy' && names.length > 1) { list.append(pickItem('', '모두 올리기', names.length + '개')); }
+        names.forEach(function (n) { list.append(pickItem(n, n)); });
+      }).catch(function () {
+        if (mine !== loadNo) { return; }
+        $('pick-sub').textContent = '목록을 불러오지 못했어요. 다시 눌러 주세요.';
+        $('pick-window').hidden = false;
+      });
+    });
+  }
+  // 내려받기는 컴퓨터의 Docker 가 필요합니다.
+  function saveDb(data) {
+    var ref = info.linkedRef;
+    var go = function () { ensureDocker(function () { run('dump', { ref: ref, data: data }); }, ' 파일로 내려받을 때 필요해요.'); };
+    if (!data) { go(); return; }
+    ask({ title: '데이터를 파일로 저장', body: '표 안의 내용을 저장해요. 손님 이름·연락처 같은 개인정보가 담길 수 있으니 남에게 보내지 마세요.', yes: '저장', ok: go });
+  }
+  function openDump() {
+    needLink(function () {
+      pick = { act: 'dump', ref: info.linkedRef, target: linked() };
+      job = null;
+      loadNo++;
+      $('pick-title').textContent = '무엇을 파일로 저장할까요';
+      $('pick-sub').textContent = '대상: ' + linked() + ' (인터넷 프로젝트) · 읽기만 해요. Docker가 필요해요.';
+      $('pick-list').replaceChildren(pickItem('schema', '표 구조만 저장 (추천)', '표와 규칙의 모양. 백업으로 좋아요'), pickItem('data', '데이터만 저장', '표 안의 내용. 개인정보가 담길 수 있어요'));
+      $('pick-window').hidden = false;
+      show('pick');
+    });
+  }
+
   // ---------- actions
   function openMenu(n, confirmed) {
     if (!info.installed) { toast(ERR.notinstalled); return; }
@@ -691,6 +846,26 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
       if (item && item.risk) { confirmRisk(n, item.name); } else { openMenu(n, false); }
     },
     init: function () { run('init'); },
+    delfunc: function () { openPick('delfunc'); },
+    unset: function () { openPick('unset'); },
+    deploy: function () { openPick('deploy'); },
+    dump: openDump,
+    types: function () { needLink(function () { run('types', { ref: info.linkedRef }); }); },
+    choose: function (b) {
+      if (!pick) { return; }
+      var name = b.dataset.name;
+      if (pick.act === 'dump') { saveDb(name === 'data'); return; }
+      var p = PICKS[pick.act], act = pick.act, ref = pick.ref, target = pick.target;
+      ask({ title: p.title, body: p.ask(name) + '\n대상: ' + target + ' (인터넷 프로젝트)', yes: '"' + target + '"에서 ' + p.verb, danger: true,
+        ok: function () { run(act, { ref: ref, name: name, confirm: true }); } });
+    },
+    // 검은 창으로 하기. 삭제(26·32)는 검은 창이 이름을 받은 뒤 물어보고, 나머지는 여기서 확인합니다.
+    pickwindow: function () {
+      if (!pick) { return; }
+      if (pick.act === 'dump') { openMenu(16, false); return; }
+      var n = PICKS[pick.act].n;
+      if (n === 24) { confirmRisk(24, '함수를 온라인에 배포'); } else { openMenu(n, false); }
+    },
     link: function () {
       if (!info.installed) { toast(ERR.notinstalled); return; }
       job = null;

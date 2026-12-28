@@ -41,7 +41,8 @@ $fromBat = [regex]::Matches($run, 'if "!CHOICE!"=="(\d+)" goto') | ForEach-Objec
 $menu = @(Get-KitMenu)
 Assert ($menu.Count -eq 41 -and (($menu | ForEach-Object { $_.n }) -join ',') -eq ($fromBat -join ',')) 'menu numbers equal RUN.bat dispatch'
 Assert (((($menu | Where-Object { $_.risk }) | ForEach-Object { $_.n }) -join ',') -eq '12,13,14,21,24,26,31,32,39') 'risk numbers (41 is confirmed in the console only)'
-Assert ((($menu | Where-Object { $_.screen } | ForEach-Object { "$($_.n)=$($_.screen)" }) -join ',') -eq '6=init,7=link,9=start,10=stop,11=status') 'screen mapping'
+Assert ((($menu | Where-Object { $_.screen } | ForEach-Object { "$($_.n)=$($_.screen)" }) -join ',') -eq '6=init,7=link,9=start,10=stop,11=status,16=dump,24=deploy,26=delfunc,32=unset,33=types') 'screen mapping'
+Assert (@($menu | Where-Object { -not $_.desc }).Count -eq 0) 'every feature has a one-line description'
 Assert (@($menu | Where-Object { -not $_.name -or -not $_.group }).Count -eq 0) 'every item has name and group'
 
 # --- mixed encodings and colour codes
@@ -146,6 +147,55 @@ Assert (($p.files -join '|') -eq '20260101000000_add_orders.sql|20260102000000_a
 $p = ConvertFrom-KitPushPreview "DRY RUN: migrations will *not* be pushed to the database.`nRemote database is up to date.`n"
 Assert ($p.upToDate -and $p.files.Count -eq 0) 'preview: nothing to push'
 Assert ($null -eq (ConvertFrom-KitPushPreview 'something unexpected')) 'preview: unreadable is not "nothing to push"'
+
+# --- names picked from a list instead of typed
+$fj = '{"functions":[{"slug":"hello"},{"slug":"send-mail"},{"slug":"-evil"},{"slug":"a&calc"}]}'
+Assert (((ConvertFrom-KitNames $fj 'functions' 'slug' (Get-KitNamePattern 'func')) -join ',') -eq 'hello,send-mail') 'function names, unsafe ones dropped'
+$sj = "notice`n" + '{"secrets":[{"name":"API_KEY"},{"name":"SUPABASE_URL"},{"name":"bad name"}]}'
+Assert (((ConvertFrom-KitNames $sj 'secrets' 'name' (Get-KitNamePattern 'secret')) -join ',') -eq 'API_KEY') 'secret names, built-in and unsafe ones dropped'
+Assert ($null -eq (ConvertFrom-KitNames 'oops' 'secrets' 'name' (Get-KitNamePattern 'secret'))) 'unreadable list is not an empty list'
+$e = ConvertFrom-KitNames '{"secrets":[]}' 'secrets' 'name' (Get-KitNamePattern 'secret')
+Assert ($null -ne $e -and $e.Count -eq 0) 'empty list'
+
+# --- in-window actions on the linked project
+$t = Join-Path $env:TEMP ('kitcore-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Force "$t\kit (1) & x\supabase\.temp", "$t\kit (1) & x\supabase\functions\hello", "$t\kit (1) & x\supabase\functions\_shared" | Out-Null
+$k = "$t\kit (1) & x"
+Assert (((Get-KitLocalFunctions $k) -join ',') -eq 'hello') 'local functions, shared folder is not one'
+$yes = @{ ref = $ref; name = 'hello'; confirm = $true }
+Assert ((Get-KitRunSpec 'delfunc' $yes $k $sb).error -eq 'notlinked') 'not linked'
+Set-Content -LiteralPath "$k\supabase\.temp\project-ref" $ref
+$r = Get-KitRunSpec 'delfunc' $yes $k $sb
+Assert ($r.args -ceq "functions delete hello --remote=$ref --yes" -and $r.dir -eq $k) "delete args ($($r.args))"
+Assert ((Get-KitRunSpec 'delfunc' @{ref=$ref; name='hello'} $k $sb).error -eq 'confirm') 'delete needs confirm'
+Assert ((Get-KitRunSpec 'delfunc' @{ref='zzzzzzzzzzzzzzzzzzzz'; name='hello'; confirm=$true} $k $sb).error -eq 'target') 'the project shown to the person must still be the linked one'
+foreach ($bad in '', '-x', '--all', 'a&calc', 'a b', 'x"y', '%PATH%') {
+  Assert ((Get-KitRunSpec 'delfunc' @{ref=$ref; name=$bad; confirm=$true} $k $sb).error -eq 'name') "bad function name [$bad]"
+}
+$r = Get-KitRunSpec 'unset' @{ref=$ref; name='API_KEY'; confirm=$true} $k $sb
+Assert ($r.args -ceq "secrets unset API_KEY --remote=$ref --yes") "unset args ($($r.args))"
+foreach ($bad in '', '--all', 'SUPABASE_URL', 'supabase_db', 'a b', 'A&calc') {
+  Assert ((Get-KitRunSpec 'unset' @{ref=$ref; name=$bad; confirm=$true} $k $sb).error -eq 'name') "bad secret name [$bad]"
+}
+Assert ((Get-KitRunSpec 'deploy' @{ref=$ref; name='hello'; confirm=$true} $k $sb).args -ceq "functions deploy hello --remote=$ref") 'deploy one'
+Assert ((Get-KitRunSpec 'deploy' @{ref=$ref; name=''; confirm=$true} $k $sb).args -ceq "functions deploy --remote=$ref") 'deploy all'
+Assert ((Get-KitRunSpec 'deploy' @{ref=$ref; name='nothere'; confirm=$true} $k $sb).error -eq 'name') 'deploy: the folder must exist'
+Assert ((Get-KitRunSpec 'deploy' @{ref=$ref; name=''} $k $sb).error -eq 'confirm') 'deploy needs confirm'
+$r = Get-KitRunSpec 'dump' @{ref=$ref} $k $sb
+Assert ($r.args -cmatch "^db dump --remote=$ref -f supabase-exports\\schema-\d{8}-\d{6}\.sql\z" -and $r.args.EndsWith($r.export)) "dump args ($($r.args))"
+$r = Get-KitRunSpec 'dump' @{ref=$ref; data=$true} $k $sb
+Assert ($r.args -cmatch '-f supabase-exports\\data-\d{8}-\d{6}\.sql --data-only\z') "data dump args ($($r.args))"
+$r = Get-KitRunSpec 'types' @{ref=$ref} $k $sb
+Assert ($r.args -ceq "gen types typescript --remote=$ref" -and $r.out -cmatch '^supabase-exports\\database-types-\d{8}-\d{6}\.ts\z' -and $r.export -ceq $r.out) "types: output goes to a file ($($r.out))"
+
+# --- black window: the two delete numbers ask inside, after the name is typed
+Assert ((Get-KitMenuSpec 27 @{}).args -ceq '--menu 27 --one') 'menu args'
+Assert ((Get-KitMenuSpec 13 @{}).error -eq 'confirm') 'risky menu needs confirm'
+Assert ((Get-KitMenuSpec 13 @{confirm=$true}).args -ceq '--menu 13 --one --confirmed') 'confirmed menu'
+foreach ($n in 26, 32) { Assert ((Get-KitMenuSpec $n @{confirm=$true}).args -ceq "--menu $n --one") "menu $n asks after the name" }
+Assert ((Get-KitMenuSpec 7 @{ref=$ref}).args -ceq "--menu 7 --one --ref $ref") 'menu 7 with ref'
+Assert ((Get-KitMenuSpec 7 @{ref='x & calc'}).error -eq 'ref') 'menu 7 bad ref'
+Remove-Item -LiteralPath $t -Recurse -Force
 
 Write-Host "pass=$($script:pass) fail=$($script:fail)"
 if ($script:fail) { exit 1 }

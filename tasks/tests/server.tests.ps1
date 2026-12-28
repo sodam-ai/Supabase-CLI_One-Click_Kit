@@ -153,7 +153,50 @@ try {
     Set-Content -LiteralPath "$($sb.fakes)\push-mode.txt" 'fail'
     $pv = Api $srv GET '/api/push-preview'
     Assert ($pv.code -eq 502 -and $pv.json.err -eq 'preview' -and $pv.json.detail -match 'could not connect') 'preview failure is reported with the message'
-    Remove-Item -LiteralPath "$($sb.fakes)\push-mode.txt", "$($sb.kit)\supabase" -Recurse -Force
+    # --- pick from a list instead of typing a name, then act on the project that was shown
+    Assert ((Api $srv GET '/api/names?kind=func').code -eq 200) 'names: function list'
+    Assert (((Api $srv GET '/api/names?kind=func').json.names -join ',') -eq 'hello,send-mail') 'names: functions'
+    $nm = Api $srv GET '/api/names?kind=secret'
+    Assert (($nm.json.names -join ',') -eq 'API_KEY' -and $nm.json.ref -eq $ref -and $nm.json.target -eq 'shop') "names: secrets and target ($($nm.text))"
+    Assert (@((Api $srv GET '/api/names?kind=localfunc').json.names).Count -eq 0) 'names: no local functions yet'
+    [IO.Directory]::CreateDirectory("$($sb.kit)\supabase\functions\hello") | Out-Null
+    Assert (((Api $srv GET '/api/names?kind=localfunc').json.names -join ',') -eq 'hello') 'names: local functions'
+    Assert ((Api $srv GET '/api/names?kind=x').code -eq 400) 'names: unknown kind'
+    Set-Content -LiteralPath "$($sb.fakes)\fail.txt" 'secrets list'
+    Assert ((Api $srv GET '/api/names?kind=secret').json.err -eq 'list') 'names: a failed list is not an empty list'
+    Remove-Item -LiteralPath "$($sb.fakes)\fail.txt"
+
+    Assert ((Api $srv POST '/api/run' @{act = 'delfunc'; ref = $ref; name = 'hello' }).json.err -eq 'confirm') 'delete needs confirm'
+    Assert ((Api $srv POST '/api/run' @{act = 'delfunc'; ref = 'zzzzzzzzzzzzzzzzzzzz'; name = 'hello'; confirm = $true }).json.err -eq 'target') 'delete refuses another project'
+    Assert ((Api $srv POST '/api/run' @{act = 'unset'; ref = $ref; name = '--all'; confirm = $true }).json.err -eq 'name') 'unset refuses a flag as a name'
+    Assert (@(Calls | Where-Object { $_ -like 'supabase functions delete*' -or $_ -like 'supabase secrets unset*' }).Count -eq 0) 'nothing was deleted so far'
+    Assert ((Api $srv POST '/api/run' @{act = 'delfunc'; ref = $ref; name = 'hello'; confirm = $true }).code -eq 200) 'delete accepted'
+    Assert ((Wait-Run $srv).rc -eq 0 -and (Calls) -contains "supabase functions delete hello --remote=$ref --yes") 'delete ran on the shown project'
+
+    $x = Api $srv POST '/api/run' @{act = 'types'; ref = $ref }
+    Assert ($x.code -eq 200) "types accepted ($($x.text))"
+    $w = Wait-Run $srv
+    $log = (Api $srv GET '/api/log?from=0').json
+    $made = @(Get-ChildItem -LiteralPath "$($sb.kit)\supabase-exports" -Filter 'database-types-*.ts' -ErrorAction SilentlyContinue)
+    Assert ($w.rc -eq 0 -and $made.Count -eq 1 -and (Get-Content -LiteralPath $made[0].FullName -Raw) -match '^export type Database') 'types saved to a file'
+    Assert ((Get-Content -LiteralPath $made[0].FullName -Raw) -notmatch 'progress note' -and $w.text -match 'progress note') 'messages go to the screen, not into the file'
+    Assert ($log.file -eq "$($sb.kit)\supabase-exports\$($made[0].Name)") "the screen is told where it was saved ($($log.file))"
+    Assert ((Get-Content -LiteralPath "$($sb.kit)\supabase-exports\.gitignore" -Raw).Trim() -eq '*') 'exports are kept out of git'
+
+    Set-Content -LiteralPath "$($sb.fakes)\fail.txt" 'db dump'
+    Assert ((Api $srv POST '/api/run' @{act = 'dump'; ref = $ref }).code -eq 200) 'dump accepted'
+    $w = Wait-Run $srv
+    Assert ($w.rc -ne 0 -and @(Get-ChildItem -LiteralPath "$($sb.kit)\supabase-exports" -Filter 'schema-*.sql').Count -eq 0) 'a half-written export is removed'
+    Assert (-not (Api $srv GET '/api/log?from=0').json.file) 'no saved-file message after a failure'
+    Remove-Item -LiteralPath "$($sb.fakes)\fail.txt"
+    Start-Sleep -Milliseconds 1100
+    Assert ((Api $srv POST '/api/run' @{act = 'dump'; ref = $ref }).code -eq 200) 'dump again'
+    Assert ((Wait-Run $srv).rc -eq 0 -and @(Get-ChildItem -LiteralPath "$($sb.kit)\supabase-exports" -Filter 'schema-*.sql').Count -eq 1) 'dump saved'
+
+    Remove-Item -LiteralPath "$($sb.kit)\supabase", "$($sb.kit)\supabase-exports" -Recurse -Force
+    Assert ((Api $srv GET '/api/names?kind=func').json.err -eq 'notlinked') 'names: not linked'
+    Assert ((Api $srv POST '/api/open' @{kind = 'exports' }).code -eq 404) 'open exports: nothing saved yet'
+    Remove-Item -LiteralPath "$($sb.fakes)\push-mode.txt" -Force -ErrorAction SilentlyContinue
 
     # --- another window can stop a job whose window was closed
     Assert ((Api $srv POST '/api/run' @{act = 'start' }).code -eq 200) 'start again'

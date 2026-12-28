@@ -16,6 +16,7 @@ async (page) => {
   const fresh = async (routes = {}) => {
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     await page.route('**/api/menu', json({ ok: true }));
+    await page.route('**/api/open', json({ ok: true }));
     for (const [pattern, handler] of Object.entries(routes)) { await page.route(pattern, handler); }
     await page.goto(url);
     await page.waitForSelector('#next:not([disabled])', { timeout: 15000 });
@@ -152,6 +153,74 @@ async (page) => {
   await step('error help: unknown', async () => {
     await failWith('something nobody has seen before');
     ok(await shows('#run-result', '영어 원문', 5000) && await page.locator('#log').isVisible(), 'unknown error: the original text stays open');
+  });
+  const picking = (more) => Object.assign({ '**/api/info': info(connected), '**/api/run': json({ ok: true }), '**/api/log**': json({ off: 0, text: '', running: true }) }, more);
+  const feature = async (n) => { await click('#s-home [data-screen="all"]'); await click('#all-list .item[data-n="' + n + '"]'); };
+  await step('all: frequent ones and help lines', async () => {
+    await fresh({ '**/api/info': info(connected) });
+    await click('#s-home [data-screen="all"]');
+    ok(await page.locator('#fav-list .item').count() === 6 && await page.locator('#all-list .item small').count() === 41, 'all: frequent ones first, every feature explained');
+  });
+  await step('delete a function by picking', async () => {
+    await fresh(picking({ '**/api/names**': json({ names: ['hello', 'send-mail'], ref, target: 'shop' }) }));
+    await feature(26);
+    ok(await shows('#pick-list', 'send-mail', 5000) && await shows('#pick-sub', 'shop', 1000), 'delete: pick from a list, target shown');
+    await click('#pick-list [data-name="hello"]');
+    ok(await shows('#dlg-yes', '"shop"에서 삭제', 2000) && posted('/api/run').length === 0, 'delete: asks first');
+    await click('#dlg-yes');
+    ok(posted('/api/run').some((p) => p.includes('"delfunc"') && p.includes('"hello"') && p.includes(ref) && p.includes('"confirm":true')), 'delete: sends the picked name and the shown project');
+  });
+  await step('delete a secret: list fails', async () => {
+    await fresh(picking({ '**/api/names**': json({ err: 'list' }, 502) }));
+    await feature(32);
+    ok(await shows('#pick-sub', '불러오지 못했어요', 5000), 'unset: a failed list is said');
+    await click('#pick-window');
+    ok(posted('/api/menu').some((p) => p.includes('"n":32') && p.includes('"confirm":false')), 'unset: the black window asks after the name');
+  });
+  await step('deploy all', async () => {
+    await fresh(picking({ '**/api/names**': json({ names: ['a', 'b'], ref, target: 'shop' }) }));
+    await feature(24);
+    await click('#pick-list [data-name=""]');
+    await click('#dlg-yes');
+    ok(posted('/api/run').some((p) => p.includes('"deploy"') && p.includes('"name":""')), 'deploy: all at once');
+  });
+  await step('deploy: no functions here', async () => {
+    await fresh(picking({ '**/api/names**': json({ names: [], ref, target: 'shop' }) }));
+    await feature(24);
+    ok(await shows('#pick-sub', '함수가 없어요', 5000) && await page.locator('#pick-list .item').count() === 0, 'deploy: an empty folder is explained');
+  });
+  await step('export structure', async () => {
+    await fresh(picking({ '**/api/docker': json({ docker: true }), '**/api/log**': json({ off: 0, text: '', running: false, rc: 0, act: 'dump', file: 'C:\\x\\supabase-exports\\schema-1.sql' }) }));
+    await feature(16);
+    await click('#pick-list [data-name="schema"]');
+    ok(await shows('#run-result', 'schema-1.sql', 5000), 'export: says where it was saved');
+    ok(posted('/api/run').some((p) => p.includes('"dump"') && p.includes('"data":false')), 'export: structure in one click');
+    await click('#run-result [data-kind="exports"]');
+    ok(posted('/api/open').some((p) => p.includes('"exports"')), 'export: one click opens the folder');
+  });
+  await step('export data', async () => {
+    await fresh(picking({ '**/api/docker': json({ docker: true }) }));
+    await feature(16);
+    await click('#pick-list [data-name="data"]');
+    ok(await shows('#dlg-body', '개인정보', 2000) && posted('/api/run').length === 0, 'export data: warns about personal data first');
+    await click('#dlg-yes');
+    await page.waitForTimeout(500);
+    ok(posted('/api/run').some((p) => p.includes('"data":true')), 'export data: then saves');
+  });
+  await step('types', async () => {
+    await fresh(picking({}));
+    await feature(33);
+    ok(await shows('#run-title', '타입 파일', 3000) && posted('/api/run').some((p) => p.includes('"types"') && p.includes(ref)), 'types: one click');
+  });
+  await step('not linked', async () => {
+    await fresh({ '**/api/info': info({ loggedIn: true, linkedRef: '' }) });
+    await feature(26);
+    ok(await shows('#link-list', 'first', 5000) && await shows('#toast', '먼저', 2000), 'not linked: goes to connect first');
+  });
+  await step('follow along', async () => {
+    await fresh();
+    await click('#s-home [data-screen="howto"]');
+    ok(await page.locator('#s-howto .step').count() === 4 && await page.locator('#s-howto .mock').count() >= 4 && await page.locator('#s-howto .mock').first().isVisible(), 'follow along: four steps with pictures');
   });
   await step('start turns Docker on', async () => {
     await fresh();
@@ -309,7 +378,7 @@ async (page) => {
       const wide = [];
       const measure = async (name) => { if (await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)) { wide.push(name); } };
       await measure('home');
-      for (const s of ['install', 'all', 'uninstall', 'help']) {
+      for (const s of ['install', 'all', 'uninstall', 'help', 'howto']) {
         await click('#s-home [data-screen="' + s + '"]'); await page.waitForTimeout(150); await measure(s);
         await page.goto(url); await page.waitForSelector('#next:not([disabled])');
       }
@@ -319,6 +388,9 @@ async (page) => {
       await page.goto(url); await page.waitForSelector('#next:not([disabled])');
       await measure('home with the local box');
       await click('#s-home [data-screen="all"]'); await click('.item[data-n="13"]'); await shows('#dlg-body', '.sql', 5000); await measure('preview dialog');
+      await page.goto(url); await page.waitForSelector('#next:not([disabled])');
+      await page.route('**/api/names**', json({ names: ['a'.repeat(120), 'B_'.repeat(60)], ref, target: longName }));
+      await click('#s-home [data-screen="all"]'); await click('#all-list .item[data-n="26"]'); await page.waitForSelector('#pick-list .item'); await measure('pick');
       ok(wide.length === 0, 'width ' + width + ': no sideways scroll ' + wide.join(','));
     });
   }
@@ -329,7 +401,7 @@ async (page) => {
     await fresh();
     page.on('console', onConsole);
     await page.goto(url); await page.waitForSelector('#next:not([disabled])');
-    for (const s of ['install', 'all', 'uninstall', 'help']) { await click('#s-home [data-screen="' + s + '"]'); await page.waitForTimeout(400); await page.goto(url); await page.waitForSelector('#next:not([disabled])'); }
+    for (const s of ['install', 'all', 'uninstall', 'help', 'howto']) { await click('#s-home [data-screen="' + s + '"]'); await page.waitForTimeout(400); await page.goto(url); await page.waitForSelector('#next:not([disabled])'); }
     await click('#s-home [data-act="link"]'); await page.waitForSelector('#link-list .item');
     page.off('console', onConsole);
     ok(seen.length === 0, 'normal use: no console errors or warnings ' + seen.slice(0, 3).join(' | '));

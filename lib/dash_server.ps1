@@ -14,6 +14,7 @@ $kit = Split-Path -Parent $PSScriptRoot
 $script:child = $null
 $script:childLog = $null
 $script:childAct = ''
+$script:childExport = $null
 $script:runSeq = 0
 $script:mutex = New-Object Threading.Mutex($false, 'Local\SoDamSupabaseKitJob')
 $script:held = $false
@@ -50,6 +51,11 @@ function Get-SupabasePath {
 
 function Test-ChildRunning {
     if ($script:child -and -not $script:child.HasExited) { return $true }
+    # 실패했거나 중지한 내보내기의 덜 만들어진 파일은 남기지 않습니다(이번 작업이 만든 새 파일만).
+    if ($script:child -and $script:childExport -and $script:child.ExitCode -ne 0) {
+        Remove-Item -LiteralPath $script:childExport -Force -ErrorAction SilentlyContinue
+        $script:childExport = $null
+    }
     if ($script:held) { try { $script:mutex.ReleaseMutex() } catch {}; $script:held = $false }
     return $false
 }
@@ -62,13 +68,27 @@ function Start-Run([string]$act, $spec) {
     $script:runSeq++
     $script:childAct = $act
     $script:childLog = Join-Path $WorkDir ('run-' + $script:runSeq + '.log')
+    $script:childExport = $null
+    $dir = $kit
+    if ($spec.dir) { $dir = $spec.dir }
+    if ($spec.export) {
+        $script:childExport = Join-Path $dir $spec.export
+        $box = Split-Path -Parent $script:childExport
+        [IO.Directory]::CreateDirectory($box) | Out-Null
+        # 내려받은 데이터가 git 에 올라가지 않게 폴더 전체를 제외합니다.
+        $ignore = Join-Path $box '.gitignore'
+        if (-not (Test-Path -LiteralPath $ignore)) { [IO.File]::WriteAllText($ignore, "*`r`n") }
+    }
+    # 결과가 파일인 명령은 안내 글만 화면에, 결과는 파일에 씁니다.
+    $redirect = ' >"' + $script:childLog + '" 2>&1'
+    if ($spec.out) { $redirect = ' >"' + $spec.out + '" 2>"' + $script:childLog + '"' }
     $psi = New-Object Diagnostics.ProcessStartInfo
     $psi.FileName = $env:ComSpec
-    $psi.Arguments = '/d /c ""' + $spec.target + '" ' + $spec.args + ' >"' + $script:childLog + '" 2>&1"'
+    $psi.Arguments = '/d /c ""' + $spec.target + '" ' + $spec.args + $redirect + '"'
     $psi.UseShellExecute = $false
     $psi.CreateNoWindow = $true
     $psi.RedirectStandardInput = $true
-    $psi.WorkingDirectory = $kit
+    $psi.WorkingDirectory = $dir
     foreach ($k in $spec.env.Keys) { $psi.EnvironmentVariables[$k] = [string]$spec.env[$k] }
     $script:child = [Diagnostics.Process]::Start($psi)
     $script:child.StandardInput.Close()
@@ -141,7 +161,9 @@ function Read-Log([long]$from) {
     }
     $rc = $null
     if ($script:child -and $script:child.HasExited) { $rc = $script:child.ExitCode }
-    return @{ off = $off; text = $text; running = $running; rc = $rc; act = $script:childAct }
+    $file = $null
+    if (-not $running -and $rc -eq 0) { $file = $script:childExport }
+    return @{ off = $off; text = $text; running = $running; rc = $rc; act = $script:childAct; file = $file }
 }
 
 function Send-Reply($ctx, [string]$body, [string]$type, [int]$code, [string]$csp) {
@@ -197,6 +219,27 @@ function Handle-Api($ctx, [string]$path, $req) {
             if ($res) { $tail = (@($res.text -split "`r?`n" | Where-Object { $_.Trim() }) | Select-Object -Last 3) -join "`n" }
             Send-Json $ctx @{ err = 'preview'; detail = $tail } 502; return
         }
+        '/api/names' {
+            # 삭제·배포 화면에 보여 줄 이름 목록. 읽기만 합니다.
+            $kind = [string]$req.QueryString['kind']
+            if (@('func', 'secret', 'localfunc') -cnotcontains $kind) { Send-Json $ctx @{ err = 'kind' } 400; return }
+            $root = Find-KitProjectRoot $kit $false
+            $link = Get-KitLink $root
+            if (-not $link.ref) { Send-Json $ctx @{ err = 'notlinked' } 409; return }
+            $target = $(if ($link.name) { $link.name } else { $link.ref })
+            if ($kind -ceq 'localfunc') { Send-Json $ctx @{ names = (Get-KitLocalFunctions $root); ref = $link.ref; target = $target }; return }
+            $env:Path = Get-FreshPath
+            $cli = Get-SupabasePath
+            if (-not $cli) { Send-Json $ctx @{ err = 'notinstalled' } 409; return }
+            $cmd = $(if ($kind -ceq 'func') { 'functions' } else { 'secrets' })
+            $res = Invoke-KitCapture $cli "$cmd list --remote=$($link.ref) --output-format json" 30000
+            $names = $null
+            if ($res -and $res.rc -eq 0) {
+                $names = ConvertFrom-KitNames $res.text $cmd $(if ($kind -ceq 'func') { 'slug' } else { 'name' }) (Get-KitNamePattern $kind)
+            }
+            if ($null -eq $names) { Send-Json $ctx @{ err = 'list' } 502; return }
+            Send-Json $ctx @{ names = $names; ref = $link.ref; target = $target }; return
+        }
         '/api/log' {
             $from = [long]0
             [void][long]::TryParse([string]$req.QueryString['from'], [ref]$from)
@@ -214,7 +257,7 @@ function Handle-Api($ctx, [string]$path, $req) {
             $env:Path = Get-FreshPath
             $spec = Get-KitRunSpec ([string]$body.act) $body $kit (Get-SupabasePath)
             if ($spec.error) {
-                Send-Json $ctx @{ err = $spec.error } $(if ($spec.error -eq 'notinstalled') { 409 } else { 400 }); return
+                Send-Json $ctx @{ err = $spec.error } $(if (@('notinstalled', 'notlinked', 'target') -ccontains $spec.error) { 409 } else { 400 }); return
             }
             if (Start-Run ([string]$body.act) $spec) { Send-Json $ctx @{ ok = $true } } else { Send-Json $ctx @{ err = 'busy' } 409 }
             return
@@ -234,24 +277,22 @@ function Handle-Api($ctx, [string]$path, $req) {
         '/api/menu' {
             $n = [string]$body.n
             if ($n -cnotmatch '^([1-9]|[1-3][0-9]|4[01])\z') { Send-Json $ctx @{ err = 'n' } 400; return }
-            $item = Get-KitMenu | Where-Object { $_.n -eq [int]$n }
-            if ($item.risk -and -not (($body.confirm -is [bool]) -and $body.confirm)) { Send-Json $ctx @{ err = 'confirm' } 400; return }
-            # --one: 그 작업만 하고 끝. --confirmed: 창에서 이미 확인함. --ref: 창에서 고른 프로젝트.
-            $extra = ' --one'
-            if ($item.risk) { $extra += ' --confirmed' }
-            elseif ($n -eq '7' -and $body.ref) {
-                if ([string]$body.ref -cnotmatch '^[a-z]{20}\z') { Send-Json $ctx @{ err = 'ref' } 400; return }
-                $extra += ' --ref ' + [string]$body.ref
-            }
+            $spec = Get-KitMenuSpec ([int]$n) $body
+            if ($spec.error) { Send-Json $ctx @{ err = $spec.error } 400; return }
             if (-not (Test-KitJobFree)) { Send-Json $ctx @{ err = 'busy' } 409; return }
             $env:Path = Get-FreshPath
-            Start-Process -FilePath $env:ComSpec -ArgumentList ('/d /k ""' + (Join-Path $kit 'RUN.bat') + '" --menu ' + $n + $extra + '"') -WorkingDirectory $env:SystemRoot
+            Start-Process -FilePath $env:ComSpec -ArgumentList ('/d /k ""' + (Join-Path $kit 'RUN.bat') + '" ' + $spec.args + '"') -WorkingDirectory $env:SystemRoot
             Send-Json $ctx @{ ok = $true }; return
         }
         '/api/open' {
             $kind = [string]$body.kind
             switch -CaseSensitive ($kind) {
                 'dir' { Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $kit + '"') }
+                'exports' {
+                    $d = Join-Path (Find-KitProjectRoot $kit $false) 'supabase-exports'
+                    if (-not (Test-Path -LiteralPath $d)) { Send-Json $ctx @{ err = 'none' } 404; return }
+                    Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $d + '"')
+                }
                 'guide' {
                     $g = Join-Path $kit '왕초보가이드.md'
                     if (-not (Test-Path -LiteralPath $g)) { Send-Json $ctx @{ err = 'none' } 404; return }
