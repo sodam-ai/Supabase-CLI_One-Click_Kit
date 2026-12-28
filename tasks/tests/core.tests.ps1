@@ -27,13 +27,13 @@ foreach ($a in 'init','link','start','stop','status','stopclean') {
 foreach ($p in @(@('init','init'),@('start','start'),@('stop','stop'),@('status','status'))) {
   Assert ((Get-KitRunSpec $p[0] @{} $kit $sb).args -eq $p[1]) "$($p[0]) args"
 }
-Assert ((Get-KitRunSpec 'stopclean' @{confirm=$true} $kit $sb).args -eq 'stop --no-backup') 'stopclean args'
+Assert ((Get-KitRunSpec 'stopclean' @{confirm=$true; dir=$kit} $kit $sb).args -eq 'stop --no-backup') 'stopclean args'
 $i = Get-KitRunSpec 'install' @{confirm=$true} $kit $null
 Assert ($i.target -eq "$kit\INSTALL.bat" -and $i.env.KIT_GUI -eq '1' -and $i.env.KIT_GUI_ADMIN_OK -eq '0') 'install spec'
 Assert ((Get-KitRunSpec 'install' @{confirm=$true; adminOk=$true} $kit $null).env.KIT_GUI_ADMIN_OK -eq '1') 'install adminOk'
-$u = Get-KitRunSpec 'uninstall' @{confirm=$true} $kit $null
+$u = Get-KitRunSpec 'uninstall' @{confirm=$true; dir=$kit} $kit $null
 Assert ($u.target -eq "$kit\UNINSTALL.bat" -and $u.env.KIT_UN_DATA -eq '0' -and $u.env.KIT_UN_CONFIG -eq '0' -and $u.env.KIT_UN_NPX -eq '0') 'uninstall defaults keep data'
-$u = Get-KitRunSpec 'uninstall' @{confirm=$true; data=$true; config=$true; npx=$true} $kit $null
+$u = Get-KitRunSpec 'uninstall' @{confirm=$true; data=$true; config=$true; npx=$true; dir=$kit} $kit $null
 Assert ($u.env.KIT_UN_DATA -eq '1' -and $u.env.KIT_UN_CONFIG -eq '1' -and $u.env.KIT_UN_NPX -eq '1') 'uninstall all ticked'
 Assert ($u.env.KIT_CLASSIC -eq '1' -and $u.env.NO_COLOR -eq '1' -and (Get-KitRunSpec 'init' @{} $kit $sb).env.KIT_CLASSIC -eq '1') 'common env'
 Assert ($null -eq (Get-KitRunSpec 'init' @{} $kit $sb).env.KIT_GUI) 'supabase acts are not gui bats'
@@ -180,8 +180,13 @@ Assert ($r.args -ceq "secrets unset API_KEY --remote=$ref --yes") "unset args ($
 foreach ($bad in '', '--all', 'SUPABASE_URL', 'supabase_db', 'a b', 'A&calc') {
   Assert ((Get-KitRunSpec 'unset' @{ref=$ref; name=$bad; confirm=$true} $k $sb).error -eq 'name') "bad secret name [$bad]"
 }
-Assert ((Get-KitRunSpec 'deploy' @{ref=$ref; name='hello'; confirm=$true} $k $sb).args -ceq "functions deploy hello --remote=$ref") 'deploy one'
-Assert ((Get-KitRunSpec 'deploy' @{ref=$ref; name=''; confirm=$true} $k $sb).args -ceq "functions deploy --remote=$ref") 'deploy all'
+Assert ((Get-KitRunSpec 'deploy' @{ref=$ref; name='hello'; confirm=$true} $k $sb).args -ceq "functions deploy hello --remote=$ref --yes") 'deploy one'
+Assert ((Get-KitRunSpec 'deploy' @{ref=$ref; name=''; confirm=$true} $k $sb).args -ceq "functions deploy --remote=$ref --yes") 'deploy all'
+# The CLI asks before it changes the online project. The window has no keyboard to answer with,
+# so every such job must carry --yes (the person already confirmed in the window).
+foreach ($hosted in @(@('delfunc','hello'), @('unset','MY_KEY'), @('deploy','hello'), @('deploy',''))) {
+    Assert ((Get-KitRunSpec $hosted[0] @{ref=$ref; name=$hosted[1]; confirm=$true} $k $sb).args -cmatch ' --yes$') "hosted change is pre-confirmed: $($hosted[0]) $($hosted[1])"
+}
 Assert ((Get-KitRunSpec 'deploy' @{ref=$ref; name='nothere'; confirm=$true} $k $sb).error -eq 'name') 'deploy: the folder must exist'
 Assert ((Get-KitRunSpec 'deploy' @{ref=$ref; name=''} $k $sb).error -eq 'confirm') 'deploy needs confirm'
 $r = Get-KitRunSpec 'dump' @{ref=$ref} $k $sb
@@ -194,8 +199,19 @@ Assert ($r.args -ceq "gen types typescript --remote=$ref" -and $r.out -cmatch '^
 # --- black window: the two delete numbers ask inside, after the name is typed
 Assert ((Get-KitMenuSpec 27 @{}).args -ceq '--menu 27 --one') 'menu args'
 Assert ((Get-KitMenuSpec 13 @{}).error -eq 'confirm') 'risky menu needs confirm'
-Assert ((Get-KitMenuSpec 13 @{confirm=$true}).args -ceq '--menu 13 --one --confirmed') 'confirmed menu'
-foreach ($n in 26, 32) { Assert ((Get-KitMenuSpec $n @{confirm=$true}).args -ceq "--menu $n --one") "menu $n asks after the name" }
+# A risky job starts only for the folder and online project that were on the screen.
+$at = @{ dir = $k; ref = $ref; confirm = $true }
+Assert ((Get-KitMenuSpec 13 $at $k).args -ceq "--menu 13 --one --confirmed --ref $ref") 'confirmed menu is pinned to the shown project'
+Assert ((Get-KitMenuSpec 14 $at $k).args -ceq '--menu 14 --one --confirmed') 'local job: folder only'
+foreach ($n in 26, 32) { Assert ((Get-KitMenuSpec $n $at $k).args -ceq "--menu $n --one --ref $ref") "menu $n asks after the name, on the shown project" }
+foreach ($n in 12,13,24,26,31,32,39) { Assert ((Get-KitMenuSpec $n @{dir=$k; ref='zzzzzzzzzzzzzzzzzzzz'; confirm=$true} $k).error -eq 'target') "menu $n : another project is refused" }
+foreach ($n in 12,13,14,21,24,26,31,32,39) { Assert ((Get-KitMenuSpec $n @{dir='C:\other'; ref=$ref; confirm=$true} $k).error -eq 'target') "menu $n : another folder is refused" }
+Assert ((Get-KitMenuSpec 13 @{dir=$kit; ref=''; confirm=$true} $kit).error -eq 'notlinked') 'online job needs a linked project'
+foreach ($a in 'uninstall','stopclean') {
+    Assert ((Get-KitRunSpec $a @{confirm=$true; dir='C:\other'} $k $sb).error -eq 'target') "$a : the folder shown must still be the one"
+    Assert ((Get-KitRunSpec $a @{confirm=$true} $k $sb).error -eq 'target') "$a : the shown folder is required"
+    Assert ((Get-KitRunSpec $a @{confirm=$true; dir=$k} $k $sb).args -ne $null) "$a : same folder runs"
+}
 Assert ((Get-KitMenuSpec 7 @{ref=$ref}).args -ceq "--menu 7 --one --ref $ref") 'menu 7 with ref'
 Assert ((Get-KitMenuSpec 7 @{ref='x & calc'}).error -eq 'ref') 'menu 7 bad ref'
 Remove-Item -LiteralPath $t -Recurse -Force
@@ -239,6 +255,16 @@ Assert ((Get-KitRunSpec 'uninstall' @{confirm=$true} $k $null).error -eq 'workdi
 Assert ((Get-KitRunSpec 'install' @{confirm=$true} $k $null).target) 'install does not need it'
 Clear-KitWorkDir
 Assert (-not (Get-KitWorkDir $k).chosen) 'back to the kit folder'
+# The console menu waits for a choice; the folder may be reset from the window in the meantime.
+$ast = [Management.Automation.Language.Parser]::ParseFile("$kit\lib\start.ps1", [ref]$null, [ref]$null)
+Invoke-Expression $ast.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Invoke-Bat' }, $true).Extent.Text
+$Root = "$t\kit"; $BaseWorkdir = ''
+New-Item -ItemType Directory -Force $Root | Out-Null
+[IO.File]::WriteAllText("$Root\probe.bat", "@echo [%SUPABASE_WORKDIR%]>`"%~dp0probe.txt`"`r`n")
+$env:SUPABASE_WORKDIR = 'C:\folder\chosen\earlier'
+Invoke-Bat 'probe.bat'
+Assert ((Get-Content "$Root\probe.txt") -ceq '[]') "console menu: runs for the folder chosen now, not an earlier one ($(Get-Content "$Root\probe.txt"))"
+Set-Location $here
 Remove-Item -LiteralPath $t, $env:LOCALAPPDATA -Recurse -Force -ErrorAction SilentlyContinue
 
 Write-Host "pass=$($script:pass) fail=$($script:fail)"

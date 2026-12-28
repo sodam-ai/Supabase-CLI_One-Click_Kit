@@ -280,6 +280,54 @@ async (page) => {
     await click('.item[data-n="13"]');
     ok(await page.locator('#dlg').isVisible() && posted('/api/menu').length === 1, '13: still one confirm');
   });
+  // Whatever changes elsewhere, a job must carry what was on the screen when it was chosen.
+  const sent = (path) => JSON.parse(posted(path)[0].slice(path.length + 1));
+  const quiet = { '**/api/run': json({ ok: true }), '**/api/docker': json({ docker: true }), '**/api/log**': json({ off: 0, text: '', running: false, rc: 0, act: 'status' }) };
+  const change = async (patch) => {
+    await page.unroute('**/api/info');
+    await page.route('**/api/info', info(patch));
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await page.waitForTimeout(800);
+  };
+  await step('13 sends what was shown', async () => {
+    await open13(json({ upToDate: false, files: ['20260101000000_add_orders.sql'] }));
+    await shows('#dlg-body', '.sql', 5000);
+    await click('#dlg-yes');
+    ok(sent('/api/menu').ref === ref && !!sent('/api/menu').dir, '13: sends the shown project and folder');
+  });
+  await step('13 not linked', async () => {
+    await fresh({ '**/api/info': info({ loggedIn: true, linkedRef: '', linkedName: '' }) });
+    await click('#s-home [data-screen="all"]');
+    await click('.item[data-n="13"]');
+    await page.waitForTimeout(800);
+    ok(await shows('#dlg-body', '연결된 프로젝트를 찾지 못했어요', 3000) && !(await page.locator('#dlg-yes').isVisible()), '13: no linked project -> cannot run');
+  });
+  await step('export keeps the shown project', async () => {
+    const other = 'zyxwvutsrqponmlkjihg';
+    await fresh(Object.assign({ '**/api/info': info(connected) }, quiet));
+    await click('#s-home [data-screen="all"]');
+    await click('#all-list .item[data-n="16"]');
+    await page.waitForSelector('#pick-list [data-name="schema"]');
+    await change({ loggedIn: true, linkedRef: other, linkedName: 'other' });
+    await click('#pick-list [data-name="schema"]');
+    await page.waitForTimeout(500);
+    ok(sent('/api/run').ref === ref, 'export: saves the project named on the screen');
+  });
+  await step('delete keeps the shown folder', async () => {
+    await fresh(Object.assign({ '**/api/info': info({ projectDir: 'C:\\work\\a' }) }, quiet));
+    await local('#s-home [data-act="stopclean"]');
+    await change({ projectDir: 'C:\\work\\b' });
+    await click('#dlg-yes');
+    await page.waitForTimeout(500);
+    ok(sent('/api/run').dir === 'C:\\work\\a', 'stopclean: deletes only in the folder named in the dialog');
+  });
+  await step('uninstall sends the folder', async () => {
+    await fresh(Object.assign({ '**/api/info': info({ projectDir: 'C:\\work\\a' }) }, quiet));
+    await click('#s-home [data-screen="uninstall"]');
+    await click('#un-go');
+    await page.waitForTimeout(500);
+    ok(sent('/api/run').dir === 'C:\\work\\a', 'uninstall: sends the folder on the screen');
+  });
   await step('not installed', async () => {
     await fresh({ '**/api/info': info({ installed: false }) });
     await click('#s-home [data-screen="all"]');

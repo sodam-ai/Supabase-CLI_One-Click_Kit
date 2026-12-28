@@ -71,7 +71,7 @@ public class Fake {
         File.WriteAllText(a[f + 1], "-- fake dump");
         if (fail) { Console.Error.WriteLine("fake: dump stopped"); return 1; }
       }
-      if (all == "db push --remote --dry-run") {
+      if (all.StartsWith("db push --remote") && all.EndsWith(" --dry-run")) {
         string mode = File.Exists(modeFile) ? File.ReadAllText(modeFile).Trim() : "list";
         Console.Error.WriteLine("DRY RUN: migrations will *not* be pushed to the database.");
         if (mode == "fail") { Console.Error.WriteLine("fake: could not connect"); return 1; }

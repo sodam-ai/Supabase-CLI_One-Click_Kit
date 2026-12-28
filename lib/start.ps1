@@ -80,6 +80,8 @@ function Invoke-Bat($name) {
         Write-Host "  [오류] $name 파일을 찾을 수 없습니다." -ForegroundColor Red
         Wait-Enter; return
     }
+    # 메뉴를 띄워 둔 사이 창에서 작업 폴더를 바꿨을 수 있으니, 실행 직전에 다시 맞춥니다.
+    $null = Set-KitWorkLocation $Root $BaseWorkdir
     cmd /c "`"$bat`""
     # 위 .bat 가 chcp 949 로 콘솔 코드페이지를 바꿨을 수 있으므로,
     # 한국어 화면이 안 깨지도록 UTF-8 로 되돌린다.

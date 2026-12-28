@@ -112,6 +112,21 @@ Assert (Has $r 'supabase logout --yes') 'logout from the dashboard: no Y/N'
 $r = Invoke-Bat2 $sb 'RUN.bat' '--menu 7 --one --ref abcdefghijklmnopqrst' $win
 Assert ($r.calls -match 'link --project-ref abcdefghijklmnopqrst') "link keeps the chosen project: $($r.calls -join '|')"
 
+# --- a risky job from the window acts on the project it showed, whatever is linked by now
+$p = 'abcdefghijklmnopqrst'
+foreach ($case in @(
+    @('12 --one --confirmed', '', "supabase db pull --remote=$p"),
+    @('13 --one --confirmed', '', "supabase db push --remote=$p"),
+    @('24 --one --confirmed', "1`r`n", "supabase functions deploy --remote=$p"),
+    @('24 --one --confirmed', "2`r`nhello`r`n", "supabase functions deploy hello --remote=$p"),
+    @('26 --one', "myfunc`r`nY`r`n", "supabase functions delete myfunc --remote=$p"),
+    @('31 --one --confirmed', "KEY=value`r`n", "supabase secrets set KEY=value --remote=$p"),
+    @('32 --one', "API_KEY`r`n", "supabase secrets unset API_KEY --remote=$p"),
+    @('39 --one --confirmed', "1`r`n", "supabase domains get --remote=$p"))) {
+    $r = Invoke-Bat2 $sb 'RUN.bat' "--menu $($case[0]) --ref $p" $win $case[1]
+    Assert (Has $r $case[2]) "pinned: $($case[2]) (got $(@($r.calls) -join '|'))"
+}
+
 # --- old console still the same for the functions that changed
 Compare-Classic 'RUN.bat' "13`r`nY`r`nYES`r`n`r`n0`r`n0`r`n0`r`n" 'menu 13 push'
 Compare-Classic 'RUN.bat' "14`r`nY`r`n`r`n0`r`n0`r`n0`r`n" 'menu 14 reset'

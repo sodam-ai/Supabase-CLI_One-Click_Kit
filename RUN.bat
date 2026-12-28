@@ -19,6 +19,12 @@ set "KIT_REF="
 if /i "%~3"=="--one" set "KIT_ONE=1"
 if /i "%~4"=="--confirmed" set "KIT_CONFIRMED=1"
 if /i "%~4"=="--ref" set "KIT_REF=%~5"
+if /i "%~5"=="--ref" set "KIT_REF=%~6"
+REM 창에서 열면 화면에 보여 준 그 프로젝트를 못박습니다. 직접 쓸 때는 지금까지와 같습니다.
+set "KIT_AT=--remote"
+set "KIT_ON="
+if defined KIT_REF set "KIT_AT=--remote=!KIT_REF!"
+if defined KIT_REF set "KIT_ON=--remote=!KIT_REF!"
 REM Typed values are passed to the .exe directly: 'call' would parse them a second time (& | < > % ^ break).
 set "SUPA_EXE="
 for %%p in (supabase.exe) do set "SUPA_EXE=%%~$PATH:p"
@@ -568,7 +574,7 @@ echo   Downloads schema changes from remote database
 echo   and saves them as a new migration file.
 echo   원격 DB 의 변경점을 받아 새 마이그레이션 파일로 저장합니다.
 echo.
-call supabase db pull --remote
+call supabase db pull !KIT_AT!
 set "KIT_RC=!ERRORLEVEL!"
 echo.
 if not defined KIT_ONE pause
@@ -596,7 +602,7 @@ if defined KIT_CONFIRMED set "CONFIRM_PUSH=YES"
 if not defined KIT_CONFIRMED set /p CONFIRM_PUSH=Type YES in CAPITAL letters to proceed (or anything else to cancel): 
 if not "!CONFIRM_PUSH!"=="YES" goto :MAIN_MENU
 echo.
-call supabase db push --remote
+call supabase db push !KIT_AT!
 set "KIT_RC=!ERRORLEVEL!"
 echo.
 if not defined KIT_ONE pause
@@ -821,7 +827,7 @@ set "DEPCHOICE="
 set /p DEPCHOICE=Pick / 선택 (0-2):
 if "!DEPCHOICE!"=="0" goto :MAIN_MENU
 if "!DEPCHOICE!"=="2" goto :F_FUNC_DEPLOY_ONE
-call supabase functions deploy
+call supabase functions deploy !KIT_ON!
 set "KIT_RC=!ERRORLEVEL!"
 goto :F_FUNC_DEPLOY_DONE
 
@@ -834,7 +840,7 @@ if "!DEPNAME!"=="" (
     goto :MAIN_MENU
 )
 set "DEPNAME=!DEPNAME:"=!"
-if defined SUPA_EXE ("!SUPA_EXE!" functions deploy "!DEPNAME!") else (call supabase functions deploy "!DEPNAME!")
+if defined SUPA_EXE ("!SUPA_EXE!" functions deploy "!DEPNAME!" !KIT_ON!) else (call supabase functions deploy "!DEPNAME!" !KIT_ON!)
 set "KIT_RC=!ERRORLEVEL!"
 
 :F_FUNC_DEPLOY_DONE
@@ -878,7 +884,7 @@ if not defined KIT_CONFIRMED set /p CONFIRM=Are you sure? 정말 삭제할까요? (Y=예
 if /i "!CONFIRM!" NEQ "Y" goto :MAIN_MENU
 echo.
 set "DELFUNC=!DELFUNC:"=!"
-if defined SUPA_EXE ("!SUPA_EXE!" functions delete "!DELFUNC!") else (call supabase functions delete "!DELFUNC!")
+if defined SUPA_EXE ("!SUPA_EXE!" functions delete "!DELFUNC!" !KIT_ON!) else (call supabase functions delete "!DELFUNC!" !KIT_ON!)
 set "KIT_RC=!ERRORLEVEL!"
 echo.
 if not defined KIT_ONE pause
@@ -987,7 +993,7 @@ set "SECARG=!SECARG!\"
 set "SECTAIL=!SECTAIL:~0,-1!"
 goto :SEC_TAIL
 :SEC_SEND
-if defined SUPA_EXE ("!SUPA_EXE!" secrets set "!SECARG!") else (call supabase secrets set "!SECARG!")
+if defined SUPA_EXE ("!SUPA_EXE!" secrets set "!SECARG!" !KIT_ON!) else (call supabase secrets set "!SECARG!" !KIT_ON!)
 set "KIT_RC=!ERRORLEVEL!"
 echo.
 if not defined KIT_ONE pause
@@ -1009,7 +1015,7 @@ if "!SECNAME!"=="" (
 )
 echo.
 set "SECNAME=!SECNAME:"=!"
-if defined SUPA_EXE ("!SUPA_EXE!" secrets unset "!SECNAME!") else (call supabase secrets unset "!SECNAME!")
+if defined SUPA_EXE ("!SUPA_EXE!" secrets unset "!SECNAME!" !KIT_ON!) else (call supabase secrets unset "!SECNAME!" !KIT_ON!)
 set "KIT_RC=!ERRORLEVEL!"
 echo.
 if not defined KIT_ONE pause
@@ -1215,7 +1221,7 @@ set /p DOMCHOICE=Pick / 선택 (0-3):
 if "!DOMCHOICE!"=="0" goto :MAIN_MENU
 if "!DOMCHOICE!"=="2" goto :F_DOM_CREATE
 if "!DOMCHOICE!"=="3" goto :F_DOM_ACTIVATE
-call supabase domains get
+call supabase domains get !KIT_ON!
 set "KIT_RC=!ERRORLEVEL!"
 goto :F_DOM_DONE
 
@@ -1228,12 +1234,12 @@ if "!DOMNAME!"=="" (
     goto :MAIN_MENU
 )
 set "DOMNAME=!DOMNAME:"=!"
-    if defined SUPA_EXE ("!SUPA_EXE!" domains create --custom-hostname "!DOMNAME!") else (call supabase domains create --custom-hostname "!DOMNAME!")
+    if defined SUPA_EXE ("!SUPA_EXE!" domains create --custom-hostname "!DOMNAME!" !KIT_ON!) else (call supabase domains create --custom-hostname "!DOMNAME!" !KIT_ON!)
 set "KIT_RC=!ERRORLEVEL!"
 goto :F_DOM_DONE
 
 :F_DOM_ACTIVATE
-call supabase domains activate
+call supabase domains activate !KIT_ON!
 set "KIT_RC=!ERRORLEVEL!"
 
 :F_DOM_DONE

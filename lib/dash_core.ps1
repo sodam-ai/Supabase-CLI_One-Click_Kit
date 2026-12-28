@@ -94,7 +94,9 @@ function Get-KitRunSpec([string]$act, $body, [string]$kitDir, [string]$supabaseP
         $vars.KIT_GUI_ADMIN_OK = Flag $body.adminOk
         return @{ target = (Join-Path $kitDir 'INSTALL.bat'); args = ''; env = $vars }
     }
+    # 지우는 일은 화면에 보여 준 폴더에서만 합니다. 그사이 다른 창에서 작업 폴더를 바꿨으면 멈춥니다.
     if ($act -ceq 'uninstall') {
+        if ([string]$body.dir -cne (Get-KitProjectDir $kitDir)) { return @{ error = 'target' } }
         $vars.KIT_GUI = '1'
         $vars.KIT_UN_DATA = Flag $body.data
         $vars.KIT_UN_CONFIG = Flag $body.config
@@ -103,6 +105,7 @@ function Get-KitRunSpec([string]$act, $body, [string]$kitDir, [string]$supabaseP
     }
 
     if (-not $supabasePath) { return @{ error = 'notinstalled' } }
+    if ($act -ceq 'stopclean' -and [string]$body.dir -cne (Get-KitProjectDir $kitDir)) { return @{ error = 'target' } }
     $a = $cliArgs[$act]
     if ($act -ceq 'link') {
         $ref = [string]$body.ref
@@ -167,7 +170,7 @@ function Get-KitMenu {
 }
 
 # 전체 기능 번호를 검은 창 실행 인자로 바꿉니다.
-function Get-KitMenuSpec([int]$n, $body) {
+function Get-KitMenuSpec([int]$n, $body, [string]$kitDir) {
     $item = Get-KitMenu | Where-Object { $_.n -eq $n }
     if (-not $item) { return @{ error = 'n' } }
     # 26 · 32 는 검은 창에서 이름을 적은 뒤에 물어보므로, 여기서 미리 확인 처리하지 않습니다.
@@ -177,6 +180,17 @@ function Get-KitMenuSpec([int]$n, $body) {
     # --one: 그 작업만 하고 끝. --confirmed: 창에서 이미 확인함. --ref: 창에서 고른 프로젝트.
     $a = "--menu $n --one"
     if ($item.risk -and -not $asksInside) { $a += ' --confirmed' }
+    if ($item.risk) {
+        # 화면에 보여 준 폴더·프로젝트가 지금도 같을 때만 엽니다. 온라인 작업은 그 프로젝트를 못박아 넘깁니다.
+        $root = Get-KitProjectDir $kitDir
+        if ([string]$body.dir -cne $root) { return @{ error = 'target' } }
+        if (@(12, 13, 24, 26, 31, 32, 39) -contains $n) {
+            $ref = (Get-KitLink $root).ref
+            if (-not $ref) { return @{ error = 'notlinked' } }
+            if ([string]$body.ref -cne $ref) { return @{ error = 'target' } }
+            $a += " --ref $ref"
+        }
+    }
     elseif ($n -eq 7 -and $body.ref) {
         if ([string]$body.ref -cnotmatch '^[a-z]{20}\z') { return @{ error = 'ref' } }
         $a += ' --ref ' + [string]$body.ref
@@ -234,7 +248,8 @@ function Get-KitRemoteSpec([string]$act, $body, [string]$kitDir, [string]$supaba
         }
         'deploy' {
             if ($name -and ((Get-KitLocalFunctions $root) -cnotcontains $name)) { return @{ error = 'name' } }
-            $spec.args = $(if ($name) { "functions deploy $name --remote=$ref" } else { "functions deploy --remote=$ref" })
+            # CLI 는 온라인을 바꾸기 전에 되묻는데 창에는 답할 키보드가 없어, --yes 가 없으면 아무것도 안 하고 끝납니다(창에서 이미 확인함).
+            $spec.args = $(if ($name) { "functions deploy $name --remote=$ref --yes" } else { "functions deploy --remote=$ref --yes" })
         }
         'dump' {
             $data = ($body.data -is [bool]) -and $body.data

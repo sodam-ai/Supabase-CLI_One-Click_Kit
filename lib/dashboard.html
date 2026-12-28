@@ -367,7 +367,7 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
   var FAVORITES = [13, 12, 24, 31, 16, 33];
   var ERR = {
     notlinked: '먼저 프로젝트를 연결해 주세요.',
-    target: '연결된 프로젝트가 바뀌었어요. 다시 골라 주세요.',
+    target: '연결된 프로젝트나 작업 폴더가 바뀌었어요. 화면을 확인하고 다시 눌러 주세요.',
     name: '이 이름은 여기서 처리할 수 없어요. 검은 창에서 해 주세요.',
     busy: '다른 작업이 진행 중이에요. 끝난 뒤에 다시 눌러 주세요.',
     notinstalled: '먼저 [설치]를 해 주세요.',
@@ -749,11 +749,14 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
   function riskLines(n) {
     var lines = [RISK[n] || '되돌릴 수 없는 작업이 있어요.'];
     if (ONLINE.indexOf(n) < 0) { lines.push('대상: 내 컴퓨터 · ' + info.projectDir); }
-    else { lines.push(linked() ? '대상: ' + linked() + ' (인터넷 프로젝트)' : '연결된 프로젝트를 찾지 못했어요. 먼저 [프로젝트 연결]을 권해요.'); }
+    else { lines.push(linked() ? '대상: ' + linked() + ' (인터넷 프로젝트)' : '연결된 프로젝트를 찾지 못했어요. 먼저 [프로젝트 연결]을 해 주세요.'); }
     return lines;
   }
+  // 화면에 보여 준 대상. 확인을 누를 때 이 값을 그대로 보냅니다.
+  function shownNow() { return { ref: info.linkedRef, dir: info.projectDir }; }
   function confirmRisk(n, name) {
-    var o = { title: n + '. ' + name, body: riskLines(n).concat('진행할까요?').join('\n'), yes: '진행', danger: true, ok: function () { openMenu(n, true); } };
+    var shown = shownNow();
+    var o = { title: n + '. ' + name, body: riskLines(n).concat('진행할까요?').join('\n'), yes: '진행', danger: true, ok: function () { openMenu(n, true, shown); } };
     ask(o);
     // 올리기(13)는 목록을 보기 전에는 누를 수 없게 합니다.
     if (n === 13) { $('dlg-yes').disabled = true; }
@@ -761,7 +764,10 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
     // 검은 창에서 방금 연결했을 수 있으니 다시 읽고 대상을 고쳐 씁니다.
     refresh().then(function () {
       if (!mine()) { return; }
+      shown = shownNow();
       var online = ONLINE.indexOf(n) >= 0 && linked();
+      // 온라인 작업은 대상 프로젝트를 보여 줄 수 있을 때만 합니다.
+      if (ONLINE.indexOf(n) >= 0 && !linked()) { $('dlg-body').textContent = riskLines(n).join('\n'); $('dlg-yes').hidden = true; return; }
       if (online) { $('dlg-yes').textContent = '"' + linked() + '"에 진행'; }
       if (n === 13 && online) { previewPush(o); return; }
       $('dlg-yes').disabled = false;
@@ -811,7 +817,7 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
   function openPick(act) {
     needLink(function () {
       var p = PICKS[act], mine = ++loadNo, list = $('pick-list');
-      pick = { act: act, ref: '', target: '' };
+      pick = { act: act, ref: '', target: '', dir: info.projectDir };
       job = null;
       list.replaceChildren();
       $('pick-title').textContent = p.title;
@@ -838,14 +844,14 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
   }
   // 내려받기는 컴퓨터의 Docker 가 필요합니다.
   function saveDb(data) {
-    var ref = info.linkedRef;
+    var ref = pick.ref;
     var go = function () { ensureDocker(function () { run('dump', { ref: ref, data: data }); }, ' 파일로 내려받을 때 필요해요.'); };
     if (!data) { go(); return; }
     ask({ title: '데이터를 파일로 저장', body: '표 안의 내용을 저장해요. 손님 이름·연락처 같은 개인정보가 담길 수 있으니 남에게 보내지 마세요.', yes: '저장', ok: go });
   }
   function openDump() {
     needLink(function () {
-      pick = { act: 'dump', ref: info.linkedRef, target: linked() };
+      pick = { act: 'dump', ref: info.linkedRef, target: linked(), dir: info.projectDir };
       job = null;
       loadNo++;
       $('pick-title').textContent = '무엇을 파일로 저장할까요';
@@ -857,10 +863,12 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
   }
 
   // ---------- actions
-  function openMenu(n, confirmed) {
+  function openMenu(n, confirmed, shown) {
     if (!info.installed) { toast(ERR.notinstalled); return; }
-    api('/api/menu', { n: n, confirm: confirmed, ref: n === 7 ? linkRef : '' }).then(function (r) {
+    shown = shown || shownNow();
+    api('/api/menu', { n: n, confirm: confirmed, ref: n === 7 ? linkRef : shown.ref, dir: shown.dir }).then(function (r) {
       toast(r.code === 200 ? '검은 창을 열었어요. 거기서 이어서 하세요.' : ERR[r.data.err] || '검은 창을 열지 못했어요.');
+      if (r.data.err === 'target') { refresh(); }
     });
   }
   // 작업 폴더를 바꾸면 연결된 프로젝트도 그 폴더의 것으로 바뀌므로 화면을 새로 읽습니다.
@@ -912,7 +920,7 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
       if (!pick) { return; }
       if (pick.act === 'dump') { openMenu(16, false); return; }
       var n = PICKS[pick.act].n;
-      if (n === 24) { confirmRisk(24, '함수를 온라인에 배포'); } else { openMenu(n, false); }
+      if (n === 24) { confirmRisk(24, '함수를 온라인에 배포'); } else { openMenu(n, false, { ref: pick.ref || info.linkedRef, dir: pick.dir }); }
     },
     link: function () {
       if (!info.installed) { toast(ERR.notinstalled); return; }
@@ -937,11 +945,12 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
     stop: function () { run('stop'); },
     status: function () { run('status'); },
     stopclean: function () {
-      ask({ title: '로컬 데이터까지 삭제', body: '로컬을 끄고 이 폴더 프로젝트의 로컬 DB 데이터를 지워요. 되돌릴 수 없어요.\n폴더: ' + info.projectDir, yes: '삭제', danger: true, ok: function () { ensureDocker(function () { run('stopclean', { confirm: true }); }); } });
+      var dir = info.projectDir;
+      ask({ title: '로컬 데이터까지 삭제', body: '로컬을 끄고 이 폴더 프로젝트의 로컬 DB 데이터를 지워요. 되돌릴 수 없어요.\n폴더: ' + dir, yes: '삭제', danger: true, ok: function () { ensureDocker(function () { run('stopclean', { confirm: true, dir: dir }); }); } });
     },
     install: function () { run('install', { confirm: true, adminOk: !!info.admin }); },
     uninstall: function () {
-      var body = { confirm: true, data: $('un-data').checked, config: $('un-config').checked, npx: $('un-npx').checked };
+      var body = { confirm: true, data: $('un-data').checked, config: $('un-config').checked, npx: $('un-npx').checked, dir: info.projectDir };
       var go = function () { run('uninstall', body); };
       if (body.data && info.installed) { ensureDocker(go, ' 데이터를 남겨도 되면 [로컬 DB 데이터 삭제]를 빼고 제거하세요.'); } else { go(); }
     },

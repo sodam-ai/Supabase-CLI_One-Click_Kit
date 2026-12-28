@@ -238,7 +238,10 @@ function Handle-Api($ctx, [string]$path, $req) {
             $cli = Get-SupabasePath
             if (-not $cli) { Send-Json $ctx @{ err = 'notinstalled' } 409; return }
             if ((Get-KitWorkDir $kit).missing) { Send-Json $ctx @{ err = 'workdir' } 409; return }
-            $res = Invoke-KitCapture $cli 'db push --remote --dry-run' 60000 $true
+            # 화면에 보여 준 것과 같은 프로젝트를 못박습니다(환경 변수가 다른 곳을 가리켜도).
+            $ref = (Get-KitLink (Get-KitProjectDir $kit)).ref
+            if (-not $ref) { Send-Json $ctx @{ err = 'notlinked' } 409; return }
+            $res = Invoke-KitCapture $cli "db push --remote=$ref --dry-run" 60000 $true
             $preview = $null
             if ($res -and $res.rc -eq 0) { $preview = ConvertFrom-KitPushPreview $res.text }
             if ($preview) { Send-Json $ctx $preview; return }
@@ -305,10 +308,10 @@ function Handle-Api($ctx, [string]$path, $req) {
         '/api/menu' {
             $n = [string]$body.n
             if ($n -cnotmatch '^([1-9]|[1-3][0-9]|4[01])\z') { Send-Json $ctx @{ err = 'n' } 400; return }
-            $spec = Get-KitMenuSpec ([int]$n) $body
-            if ($spec.error) { Send-Json $ctx @{ err = $spec.error } 400; return }
-            if (-not (Test-KitJobFree)) { Send-Json $ctx @{ err = 'busy' } 409; return }
             if ((Get-KitWorkDir $kit).missing) { Send-Json $ctx @{ err = 'workdir' } 409; return }
+            $spec = Get-KitMenuSpec ([int]$n) $body $kit
+            if ($spec.error) { Send-Json $ctx @{ err = $spec.error } $(if (@('target', 'notlinked') -ccontains $spec.error) { 409 } else { 400 }); return }
+            if (-not (Test-KitJobFree)) { Send-Json $ctx @{ err = 'busy' } 409; return }
             $env:Path = Get-FreshPath
             Start-Process -FilePath $env:ComSpec -ArgumentList ('/d /k ""' + (Join-Path $kit 'RUN.bat') + '" ' + $spec.args + '"') -WorkingDirectory $env:SystemRoot
             Send-Json $ctx @{ ok = $true }; return

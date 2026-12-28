@@ -127,9 +127,17 @@ try {
     Assert ($pl.code -eq 200 -and $pl.text -notmatch 'db\.secret') 'project list sends no database details'
 
     # --- confirmed in the window -> the black window does not ask again
-    Assert ((Api $srv POST '/api/menu' @{n = 13; confirm = $true }).code -eq 200) 'menu 13 confirmed'
-    for ($i = 0; $i -lt 75 -and (Calls) -notcontains 'supabase db push --remote'; $i++) { Start-Sleep -Milliseconds 200 }
-    Assert ((Calls) -contains 'supabase db push --remote') 'push ran without typing YES'
+    [IO.Directory]::CreateDirectory("$($sb.kit)\supabase\.temp") | Out-Null
+    [IO.File]::WriteAllText("$($sb.kit)\supabase\.temp\project-ref", $ref)
+    $no = Api $srv POST '/api/menu' @{n = 13; confirm = $true; ref = 'zyxwvutsrqponmlkjihg'; dir = $sb.kit }
+    Assert ($no.code -eq 409 -and $no.json.err -eq 'target') "menu 13 for another project is refused ($($no.code) $($no.text))"
+    foreach ($act in 'stopclean', 'uninstall') {
+        $no = Api $srv POST '/api/run' @{act = $act; confirm = $true; dir = 'C:\somewhere\else' }
+        Assert ($no.code -eq 409 -and $no.json.err -eq 'target') "$act for another folder is refused ($($no.code) $($no.text))"
+    }
+    Assert ((Api $srv POST '/api/menu' @{n = 13; confirm = $true; ref = $ref; dir = $sb.kit }).code -eq 200) 'menu 13 confirmed'
+    for ($i = 0; $i -lt 75 -and (Calls) -notcontains "supabase db push --remote=$ref"; $i++) { Start-Sleep -Milliseconds 200 }
+    Assert ((Calls) -contains "supabase db push --remote=$ref") 'push ran without typing YES, on the shown project'
     Assert ((Api $srv POST '/api/menu' @{n = 7; ref = 'x & calc' }).json.err -eq 'ref') 'menu 7 bad ref'
     Assert ((Api $srv POST '/api/menu' @{n = 7; ref = $ref }).code -eq 200) 'menu 7 with ref'
     for ($i = 0; $i -lt 75 -and @(Calls) -notmatch "link --project-ref $ref"; $i++) { Start-Sleep -Milliseconds 200 }
@@ -147,7 +155,7 @@ try {
     $pv = Api $srv GET '/api/push-preview'
     Assert ($pv.code -eq 200 -and @($pv.json.files).Count -eq 1 -and $pv.json.files[0] -eq '20260101000000_add_orders.sql') "preview lists files ($($pv.code) $($pv.text))"
     $new = @(Calls | Where-Object { $_ -like 'supabase db push*' } | Select-Object -Skip $before)
-    Assert ($new.Count -eq 1 -and $new[0] -eq 'supabase db push --remote --dry-run') "preview never really pushes: $($new -join ',')"
+    Assert ($new.Count -eq 1 -and $new[0] -eq "supabase db push --remote=$ref --dry-run") "preview never really pushes: $($new -join ',')"
     Set-Content -LiteralPath "$($sb.fakes)\push-mode.txt" 'uptodate'
     Assert ((Api $srv GET '/api/push-preview').json.upToDate -eq $true) 'preview: up to date'
     Set-Content -LiteralPath "$($sb.fakes)\push-mode.txt" 'fail'
