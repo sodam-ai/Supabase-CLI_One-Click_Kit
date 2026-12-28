@@ -11,6 +11,9 @@ try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 . (Join-Path $PSScriptRoot 'dash_core.ps1')   # 함수만 정의합니다(연결 상태 읽기에 씀)
+# 작업 폴더에 같은 이름의 파일이 있어도 여기서 부르는 검은 창이 그것을 실행하지 않게 합니다.
+$env:NoDefaultCurrentDirectoryInExePath = '1'
+$BaseWorkdir = $env:SUPABASE_WORKDIR
 
 # 방금 Scoop 으로 설치한 경우에도 supabase 가 인식되도록 PATH 보강
 $env:KIT_FROM_START = '1'   # 시작하기.bat 에서 실행됨을 자식 .bat 에 표시 (직접 실행 안내 숨김)
@@ -53,12 +56,15 @@ function Test-Docker {
     if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { return $false }
     try { docker info *> $null; return ($LASTEXITCODE -eq 0) } catch { return $false }
 }
-function Test-ProjectHere {
-    # CLI 3.x 는 config.jsonc, 이전 버전은 config.toml 을 만듭니다.
-    foreach ($f in 'config.jsonc', 'config.json', 'config.toml') {
-        if (Test-Path (Join-Path $Root "supabase\$f")) { return $true }
-    }
-    return $false
+# 고른 작업 폴더가 없어졌으면 다른 폴더에서 대신 실행하지 않고, 되돌릴지 물어봅니다.
+function Show-NeedFolder($dir) {
+    Write-Host ''
+    Write-Host "  [멈춤] 고른 작업 폴더를 찾을 수 없습니다: $dir" -ForegroundColor Yellow
+    Write-Host '         다른 폴더에서 대신 실행하지 않았습니다. 폴더를 제자리에 두거나 되돌려 주세요.'
+    Write-Host ''
+    $yn = Read-Host '  키트 폴더로 되돌릴까요? (Y=예 / N=아니오)'
+    if ($yn -match '^[Yy]') { Clear-KitWorkDir; Write-Host '  키트 폴더로 되돌렸습니다.' }
+    Wait-Enter
 }
 
 function Wait-Enter {
@@ -250,7 +256,8 @@ while ($true) {
     $installed = Test-Supabase
     $ver       = Get-SupaVersion
     $loggedIn  = $installed -and (Test-LoggedIn)
-    $link      = Get-KitLink (Find-KitProjectRoot $Root $false)
+    $work      = Set-KitWorkLocation $Root $BaseWorkdir
+    $link      = Get-KitLink (Get-KitProjectDir $Root)
     $linkedTo  = $(if ($link.name) { $link.name } else { $link.ref })
 
     if (-not $installed) {
@@ -271,6 +278,8 @@ while ($true) {
     else            { $statusLines += @{ Text =  '     설치 상태 : 아직 설치 안 됨'; Color = 'Yellow' } }
     if ($loggedIn)  { $statusLines += @{ Text =  '     로그인    : 됨';   Color = 'Green' } }
     else            { $statusLines += @{ Text =  '     로그인    : 안 됨'; Color = 'Yellow' } }
+    if ($work.missing)    { $statusLines += @{ Text = "     작업 폴더 : 찾을 수 없음 - $($work.dir)"; Color = 'Red' } }
+    elseif ($work.chosen) { $statusLines += @{ Text = "     작업 폴더 : $($work.dir)"; Color = 'Green' } }
     if ($linkedTo)  { $statusLines += @{ Text = "     연결      : $linkedTo"; Color = 'Green' } }
     else            { $statusLines += @{ Text =  '     연결      : 아직 안 됨'; Color = 'Yellow' } }
     $statusLines += @{ Text = '' }
@@ -326,9 +335,10 @@ while ($true) {
         '3' {
             Clear-Host
             if (-not $installed) { Show-NeedInstall; break }
+            if ($work.missing) { Show-NeedFolder $work.dir; break }
             Write-Host '  [3] 이 폴더 준비 - 이 폴더에 Supabase 설정 파일을 만듭니다.' -ForegroundColor Cyan
             Write-Host ''
-            Write-Host "  - 위치: $Root"
+            Write-Host "  - 위치: $((Get-Location).Path)"
             Write-Host '  - supabase 라는 폴더와 설정 파일이 생깁니다 (기존 파일은 지우지 않음).'
             Write-Host ''
             $yn = Read-Host '  계속할까요? (Y=예 / N=아니오)'
@@ -343,6 +353,7 @@ while ($true) {
         '4' {
             Clear-Host
             if (-not $installed) { Show-NeedInstall; break }
+            if ($work.missing) { Show-NeedFolder $work.dir; break }
             Write-Host '  [4] 프로젝트 연결 - 이미 만든 온라인 프로젝트에 연결합니다.' -ForegroundColor Cyan
             Write-Host ''
             Write-Host '  - 먼저 supabase.com 에서 무료 가입 + 프로젝트를 만들어야 합니다.'
@@ -364,6 +375,7 @@ while ($true) {
         '5' {
             Clear-Host
             if (-not $installed) { Show-NeedInstall; break }
+            if ($work.missing) { Show-NeedFolder $work.dir; break }
             Write-Host '  [5] 로컬 개발 시작 - 내 컴퓨터에서 Supabase 를 띄웁니다.' -ForegroundColor Cyan
             Write-Host ''
             if (Test-Docker) {

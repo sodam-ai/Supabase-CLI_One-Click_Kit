@@ -237,4 +237,45 @@ Assert ($r.out -match '실행하지 않') 'empty input says nothing ran'
 $r = Invoke-Bat2 $sb 'RUN.bat' '--menu 10 --one' (With $win @{ FAKE_STOPFAIL = '1' }) "1`r`n"
 Assert ($r.out -match '실패했어요') 'a failed stop says failed'
 
+# ---- stage 3: a chosen work folder
+$sb = New-KitSandbox
+Assert-Isolated $sb
+$win = @{ KIT_CLASSIC = '1'; KIT_FROM_START = '1'; FAKE_WHERE = '1' }
+$mine = "$($sb.base)\내 작업 (1) & x"
+$cfg = "$($sb.local)\SoDamSupabaseKit"
+[IO.Directory]::CreateDirectory($mine) | Out-Null
+[IO.Directory]::CreateDirectory($cfg) | Out-Null
+$r = Invoke-Bat2 $sb 'RUN.bat' '--menu 11 --one' $win
+Assert ($r.out -match [regex]::Escape("where=$($sb.kit)|")) 'nothing chosen: runs in the kit folder'
+[IO.File]::WriteAllText("$cfg\workdir.txt", "$mine`r`n", [Text.Encoding]::GetEncoding(949))
+# a file in the work folder must never run in place of the real tool
+foreach ($x in 'supabase.bat', 'supabase.cmd', 'scoop.bat', 'npm.bat', 'findstr.bat', 'where.bat') { [IO.File]::WriteAllText("$mine\$x", "@echo PLANTED-$x`r`n") }
+$r = Invoke-Bat2 $sb 'RUN.bat' '--menu 11 --one' $win
+Assert ($r.out -match [regex]::Escape("where=$mine|$mine|status")) "black window runs in the chosen folder ($($r.out -split "`n" | Where-Object { $_ -match 'where=' }))"
+$r = Invoke-Bat2 $sb 'UNINSTALL.bat' '' $win "Y`r`nY`r`nN`r`nN`r`n"
+Assert ($r.out -match [regex]::Escape("where=$mine|$mine|stop --no-backup")) "uninstall stops the chosen folder's local DB"
+Assert ($r.out -match [regex]::Escape($mine)) 'uninstall says which folder'
+Assert ($r.out -notmatch 'PLANTED') "uninstall ignores files in the work folder ($($r.out -split "`n" | Where-Object { $_ -match 'PLANTED' }))"
+$r = Invoke-Bat2 $sb 'RUN.bat' '--menu 11 --one' $win
+Assert ($r.out -notmatch 'PLANTED') 'black window ignores files in the work folder'
+$start = @{ FAKE_WHERE = '1' }
+# the arrow menu reads the keyboard itself: in the sandbox copy only, let it read the typed number
+$sp1 = "$($sb.kit)\lib\start.ps1"
+$code = [IO.File]::ReadAllText($sp1) -replace '\$choice = Show-Menu [^\r\n]*', '$$choice = (Read-Host); if (-not $$choice) { $$choice = ''0'' }'
+# chcp swallows redirected input (the sandbox removes it from the .bat copies for the same reason)
+$code = $code -replace 'chcp 65001 > \$null 2>&1', '$$null = 0'
+[IO.File]::WriteAllText($sp1, $code, (New-Object Text.UTF8Encoding($true)))
+$r = Invoke-Bat2 $sb '시작하기.bat' '--classic' $start "3`r`nY`r`n`r`n0`r`n"
+Assert ($r.out -match [regex]::Escape("where=$mine|$mine|init") -and $r.out -notmatch 'PLANTED') "start screen: prepares the chosen folder ($($r.out -split "`n" | Where-Object { $_ -match 'where=|PLANTED' }))"
+Remove-Item -LiteralPath $mine -Recurse -Force
+$r = Invoke-Bat2 $sb '시작하기.bat' '--classic' $start "3`r`nN`r`n`r`n0`r`n"
+Assert ($r.out -match '작업 폴더를 찾을 수 없' -and @($r.calls | Where-Object { $_ -eq 'supabase init' }).Count -eq 0 -and (Test-Path -LiteralPath "$cfg\workdir.txt")) 'start screen: stops and keeps the setting when not confirmed'
+$r = Invoke-Bat2 $sb '시작하기.bat' '--classic' $start "3`r`nY`r`n`r`n0`r`n"
+Assert (-not (Test-Path -LiteralPath "$cfg\workdir.txt") -and @($r.calls | Where-Object { $_ -eq 'supabase init' }).Count -eq 0) 'start screen: back to the kit folder only when the person says so'
+[IO.File]::WriteAllText("$cfg\workdir.txt", "$mine`r`n", [Text.Encoding]::GetEncoding(949))
+foreach ($case in @(@('RUN.bat', '--menu 11 --one'), @('RUN.bat', '--menu 14 --one --confirmed'), @('UNINSTALL.bat', ''))) {
+    $r = Invoke-Bat2 $sb $case[0] $case[1] $win "Y`r`nY`r`nY`r`nY`r`n"
+    Assert ($r.out -match '작업 폴더를 찾을 수 없' -and @($r.calls | Where-Object { $_ -like 'supabase *' -and $_ -notlike 'supabase --version' }).Count -eq 0) "$($case[0]) $($case[1]): stops when the chosen folder is gone (calls: $($r.calls -join ','))"
+}
+
 Complete-Tests

@@ -52,6 +52,7 @@ public class Fake {
       if (all == "--version") { Console.WriteLine("3.4.0"); return 0; }
       string here = Path.GetDirectoryName(me);
       string modeFile = Path.Combine(here, "push-mode.txt");
+      if (Env("FAKE_WHERE") == "1") Console.WriteLine("where=" + Environment.CurrentDirectory + "|" + Env("SUPABASE_WORKDIR") + "|" + all);
       string failFile = Path.Combine(here, "fail.txt");
       bool fail = File.Exists(failFile) && all.StartsWith(File.ReadAllText(failFile).Trim());
       if (all == "functions list --remote=abcdefghijklmnopqrst --output-format json") {
@@ -118,6 +119,8 @@ function New-KitSandbox([string]$leaf = 'kit', [string]$ref = '', [switch]$KeepP
 
 function Set-SandboxEnv($psi, $sb, [hashtable]$extra) {
     foreach ($k in @($psi.EnvironmentVariables.Keys)) { if ($k -like 'KIT_*' -or $k -like 'FAKE_*') { $psi.EnvironmentVariables.Remove($k) } }
+    # some shells (CI, AI tools) set this; a person's PC does not, and it would hide planted-file problems
+    $psi.EnvironmentVariables.Remove('NoDefaultCurrentDirectoryInExePath')
     $psi.EnvironmentVariables['PATH'] = "$($sb.fakes);$env:SystemRoot\System32;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
     $psi.EnvironmentVariables['USERPROFILE'] = $sb.home
     $psi.EnvironmentVariables['LOCALAPPDATA'] = $sb.local

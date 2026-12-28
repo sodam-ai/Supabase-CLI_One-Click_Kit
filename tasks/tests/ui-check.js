@@ -17,6 +17,7 @@ async (page) => {
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     await page.route('**/api/menu', json({ ok: true }));
     await page.route('**/api/open', json({ ok: true }));
+    await page.route('**/api/workdir', json({ ok: true }));   // never open a real folder picker
     for (const [pattern, handler] of Object.entries(routes)) { await page.route(pattern, handler); }
     await page.goto(url);
     await page.waitForSelector('#next:not([disabled])', { timeout: 15000 });
@@ -395,6 +396,59 @@ async (page) => {
     });
   }
   await page.setViewportSize({ width: 1100, height: 860 });
+  const mine = 'C:\\Users\\me\\Documents\\my-shop';
+  const ready = { installed: true, loggedIn: true, linkedRef: ref, linkedName: 'shop' };
+  await step('work folder: default', async () => {
+    await fresh({ '**/api/info': info(ready) });
+    ok(await shows('#folder-note', '키트 폴더'), 'folder: says it uses the kit folder');
+    ok(await page.isHidden('#btn-folder-reset'), 'folder: nothing to undo yet');
+    await click('#row-folder [data-act="pickfolder"]');
+    await page.waitForTimeout(400);
+    ok(posted('/api/workdir').some((p) => p.includes('"pick":true')), 'folder: asks the PC to open the picker');
+    ok(await shows('#toast', '작업 폴더를 바꿨어요'), 'folder: says it changed');
+  });
+  await step('work folder: chosen', async () => {
+    await fresh({ '**/api/info': info(Object.assign({ workChosen: true, projectDir: mine }, ready)) });
+    ok(await shows('#folder-note', 'my-shop'), 'folder: shows which folder');
+    await click('#btn-folder-reset');
+    await page.waitForTimeout(400);
+    ok(posted('/api/workdir').some((p) => p.includes('"reset":true')), 'folder: back to the kit folder');
+  });
+  await step('work folder: cancelled and refused', async () => {
+    await fresh({ '**/api/info': info(ready), '**/api/workdir': json({ ok: true, cancelled: true }) });
+    await click('#row-folder [data-act="pickfolder"]');
+    await page.waitForTimeout(400);
+    ok(!(await page.textContent('#toast')).includes('바꿨어요'), 'folder: cancel changes nothing');
+    await fresh({ '**/api/info': info(ready), '**/api/workdir': json({ err: 'system' }, 400) });
+    await click('#row-folder [data-act="pickfolder"]');
+    ok(await shows('#toast', 'Program Files'), 'folder: says why a folder is refused');
+  });
+  await step('work folder: gone', async () => {
+    await fresh({ '**/api/info': info(Object.assign({ workChosen: true, workMissing: true, projectDir: mine }, ready)) });
+    ok(await shows('#headline', '작업 폴더'), 'folder gone: headline says so');
+    ok(await shows('#work-lost', 'my-shop'), 'folder gone: names the folder');
+    ok(await shows('#next', '다시 고르기'), 'folder gone: the big button fixes it');
+    await click('#next');
+    await page.waitForTimeout(400);
+    ok(posted('/api/workdir').some((p) => p.includes('"pick":true')), 'folder gone: picker');
+    await click('#s-home [data-screen="all"]');
+    await click('#all-list .item[data-n="26"]');
+    ok(await shows('#toast', '작업 폴더') && await page.isHidden('#s-pick'), 'folder gone: nothing online is started');
+  });
+  await step('work folder: black window refused', async () => {
+    await fresh({ '**/api/info': info(ready), '**/api/menu': json({ err: 'workdir' }, 409) });
+    await click('#s-home [data-screen="all"]');
+    await click('#all-list .item[data-n="27"]');
+    ok(await shows('#toast', '작업 폴더'), 'folder gone: black window says why');
+  });
+  await step('work folder: narrow window, long path', async () => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await fresh({ '**/api/info': info(Object.assign({ workChosen: true, workMissing: true, projectDir: 'D:\\' + 'a-very-long-folder-name-without-any-space'.repeat(3) }, ready)) });
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    ok(over <= 0, 'folder: long path does not scroll sideways (' + over + ')');
+    await page.setViewportSize({ width: 1100, height: 860 });
+  });
+
   await step('clean console', async () => {
     const seen = [];
     const onConsole = (m) => { if (m.type() === 'error' || m.type() === 'warning') { seen.push(m.text()); } };

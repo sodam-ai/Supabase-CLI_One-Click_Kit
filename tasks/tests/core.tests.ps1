@@ -4,6 +4,9 @@ $kit = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $script:fail = 0; $script:pass = 0
 function Assert($cond, $name) { if ($cond) { $script:pass++ } else { $script:fail++; Write-Host "FAIL $name" } }
 
+# 이 PC의 실제 설정(고른 작업 폴더)을 읽거나 바꾸지 않습니다.
+$env:LOCALAPPDATA = Join-Path $env:TEMP ('kitcore-local-' + [guid]::NewGuid().ToString('N'))
+$env:SUPABASE_WORKDIR = ''
 $sb = 'C:\fake\supabase.exe'
 $ref = 'abcdefghijklmnopqrst'
 
@@ -196,6 +199,47 @@ foreach ($n in 26, 32) { Assert ((Get-KitMenuSpec $n @{confirm=$true}).args -ceq
 Assert ((Get-KitMenuSpec 7 @{ref=$ref}).args -ceq "--menu 7 --one --ref $ref") 'menu 7 with ref'
 Assert ((Get-KitMenuSpec 7 @{ref='x & calc'}).error -eq 'ref') 'menu 7 bad ref'
 Remove-Item -LiteralPath $t -Recurse -Force
+
+# --- the person's work folder, apart from the kit folder
+$t = Join-Path $env:TEMP ('kitcore-' + [guid]::NewGuid().ToString('N'))
+$k = "$t\kit"; $w = "$t\내 작업 (1) & x"
+New-Item -ItemType Directory -Force "$k\supabase\.temp", "$w\supabase\.temp" | Out-Null
+Set-Content -LiteralPath "$k\supabase\config.toml" 'x'
+$h = Get-KitWorkDir $k
+Assert ($h.dir -eq $k -and -not $h.chosen -and -not $h.missing) 'nothing chosen: the kit folder, as before'
+foreach ($bad in @(@('', 'format'), @('abc\def', 'format'), @('C:\', 'root'), @('\\server\share\x', 'unc'), @($env:SystemRoot, 'system'),
+                   @("$env:ProgramFiles\x", 'system'), @("$t\100%", 'chars'), @("$t\hi!", 'chars'), @("$t\$([char]0xD83D)$([char]0xDE00)", 'chars'), @("$t\nothere", 'missing'))) {
+  Assert ((Test-KitWorkPath $bad[0]) -ceq $bad[1]) "work folder refused [$($bad[0])] -> $($bad[1]) (got $(Test-KitWorkPath $bad[0]))"
+}
+Assert ((Test-KitWorkPath $w) -ceq '') 'a normal folder is accepted'
+Assert ((Set-KitWorkDir "$t\nothere") -ceq 'missing' -and -not (Test-Path -LiteralPath (Get-KitWorkFile))) 'a refused folder is not saved'
+Assert ((Set-KitWorkDir "$w\") -ceq '') 'saved'
+$h = Get-KitWorkDir $k
+Assert ($h.dir -ceq $w -and $h.chosen -and -not $h.missing) "read back, Korean name included ($($h.dir))"
+Assert (([IO.File]::ReadAllText((Get-KitWorkFile), [Text.Encoding]::GetEncoding(949))).Trim() -ceq $w) 'the file is CP949 for the black window'
+$st = Get-KitStatus $k
+Assert ($st.projectDir -ceq $w -and -not $st.project -and $st.workChosen -and -not $st.workMissing) 'status looks in the chosen folder only, not the kit'
+Set-Content -LiteralPath "$w\supabase\.temp\project-ref" $ref
+Assert ((Get-KitStatus $k).linkedRef -eq $ref) 'link read from the chosen folder'
+$r = Get-KitRunSpec 'types' @{ref=$ref} $k $sb
+Assert ($r.dir -ceq $w) 'in-window actions run in the chosen folder'
+$env:SUPABASE_WORKDIR = ''; $here = Get-Location
+$s2 = Set-KitWorkLocation $k ''
+Assert ($s2.chosen -and (Get-Location).Path -ceq $w -and $env:SUPABASE_WORKDIR -ceq $w) 'start screen moves into the chosen folder'
+Remove-Item -LiteralPath (Get-KitWorkFile) -Force
+$s2 = Set-KitWorkLocation $k 'C:\kept'
+Assert (-not $s2.chosen -and (Get-Location).Path -ceq $k -and $env:SUPABASE_WORKDIR -ceq 'C:\kept') "start screen: kit folder and the person's own variable again"
+$env:SUPABASE_WORKDIR = ''; Set-Location $here
+[void](Set-KitWorkDir $w)
+Remove-Item -LiteralPath $w -Recurse -Force
+$h = Get-KitWorkDir $k
+Assert ($h.chosen -and $h.missing -and $h.dir -ceq $w) 'a folder that is gone is reported, never swapped for another'
+Assert ((Get-KitRunSpec 'status' @{} $k $sb).error -eq 'workdir') 'nothing runs while the chosen folder is gone'
+Assert ((Get-KitRunSpec 'uninstall' @{confirm=$true} $k $null).error -eq 'workdir') 'uninstall too'
+Assert ((Get-KitRunSpec 'install' @{confirm=$true} $k $null).target) 'install does not need it'
+Clear-KitWorkDir
+Assert (-not (Get-KitWorkDir $k).chosen) 'back to the kit folder'
+Remove-Item -LiteralPath $t, $env:LOCALAPPDATA -Recurse -Force -ErrorAction SilentlyContinue
 
 Write-Host "pass=$($script:pass) fail=$($script:fail)"
 if ($script:fail) { exit 1 }

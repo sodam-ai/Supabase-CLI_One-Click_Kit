@@ -13,18 +13,80 @@ function Find-KitBrowser {
     return $null
 }
 
+# ---------- 내 작업 폴더 (키트 폴더와 따로 둘 수 있습니다) ----------
+# 고르지 않았으면 지금까지처럼 키트 폴더를 씁니다. 검은 창(RUN.bat · UNINSTALL.bat)도 같은 파일을 읽습니다.
+function Get-KitWorkFile { return (Join-Path $env:LOCALAPPDATA 'SoDamSupabaseKit\workdir.txt') }
+
+# '' 이면 쓸 수 있는 폴더, 아니면 거절하는 이유.
+function Test-KitWorkPath([string]$path) {
+    if ($path.StartsWith('\\')) { return 'unc' }
+    if ($path -notmatch '^[A-Za-z]:\\') { return 'format' }
+    # % ! " 는 검은 창이 다르게 해석하고, CP949 에 없는 글자는 검은 창이 읽지 못합니다.
+    $cp949 = [Text.Encoding]::GetEncoding(949)
+    if ($path -match '[%!"\r\n]' -or $cp949.GetString($cp949.GetBytes($path)) -cne $path) { return 'chars' }
+    try { $full = [IO.Path]::GetFullPath($path) } catch { return 'format' }
+    if ($full -eq [IO.Path]::GetPathRoot($full)) { return 'root' }
+    foreach ($s in $env:SystemRoot, $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramW6432) {
+        if ($s -and ($full.TrimEnd('\') + '\').StartsWith($s.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { return 'system' }
+    }
+    if (-not (Test-Path -LiteralPath $full -PathType Container)) { return 'missing' }
+    return ''
+}
+
+function Set-KitWorkDir([string]$path) {
+    $why = Test-KitWorkPath $path
+    if ($why) { return $why }
+    $file = Get-KitWorkFile
+    [IO.Directory]::CreateDirectory((Split-Path -Parent $file)) | Out-Null
+    [IO.File]::WriteAllText($file, [IO.Path]::GetFullPath($path).TrimEnd('\') + "`r`n", [Text.Encoding]::GetEncoding(949))
+    return ''
+}
+
+function Clear-KitWorkDir { Remove-Item -LiteralPath (Get-KitWorkFile) -Force -ErrorAction SilentlyContinue }
+
+# @{ dir; chosen; missing }. 고른 폴더가 없어졌으면 다른 폴더로 바꾸지 않고 missing 으로 알립니다.
+function Get-KitWorkDir([string]$kitDir) {
+    $path = ''
+    try { $path = ([IO.File]::ReadAllText((Get-KitWorkFile), [Text.Encoding]::GetEncoding(949)) -split "`r?`n")[0].TrimEnd() } catch {}
+    if (-not $path) { return @{ dir = $kitDir; chosen = $false; missing = $false } }
+    return @{ dir = $path; chosen = $true; missing = ((Test-KitWorkPath $path) -cne '') }
+}
+
+# 검은 창 안내 화면(start.ps1)이 명령을 실행하기 전에 부릅니다. $baseWorkdir: 사람이 원래 갖고 있던 값.
+function Set-KitWorkLocation([string]$kitDir, [string]$baseWorkdir) {
+    $work = Get-KitWorkDir $kitDir
+    if ($work.chosen -and -not $work.missing) {
+        Set-Location -LiteralPath $work.dir
+        $env:SUPABASE_WORKDIR = $work.dir
+    } else {
+        Set-Location -LiteralPath $kitDir
+        $env:SUPABASE_WORKDIR = $baseWorkdir
+    }
+    return $work
+}
+
+# supabase 설정이 있는(있어야 할) 폴더. 직접 고른 폴더는 그 안에서만 봅니다.
+function Get-KitProjectDir([string]$kitDir) {
+    $work = Get-KitWorkDir $kitDir
+    return (Find-KitProjectRoot $work.dir $work.chosen)
+}
+
 # 창이 보낸 동작 이름을 실제 실행 명령으로 바꿉니다. 여기 없는 동작은 실행되지 않습니다.
 function Get-KitRunSpec([string]$act, $body, [string]$kitDir, [string]$supabasePath) {
     $cliArgs = @{ init = 'init'; start = 'start'; stop = 'stop'; status = 'status'; stopclean = 'stop --no-backup'; link = 'link' }
-    if (@('delfunc', 'unset', 'deploy', 'dump', 'types') -ccontains $act) {
-        return Get-KitRemoteSpec $act $body $kitDir $supabasePath @{ KIT_CLASSIC = '1'; NO_COLOR = '1' }
-    }
-    if (@('install', 'uninstall') -cnotcontains $act -and -not $cliArgs.ContainsKey($act)) { return @{ error = 'act' } }
+    $remote = @('delfunc', 'unset', 'deploy', 'dump', 'types') -ccontains $act
+    if (-not $remote -and @('install', 'uninstall') -cnotcontains $act -and -not $cliArgs.ContainsKey($act)) { return @{ error = 'act' } }
+
+    # 고른 작업 폴더가 없어졌으면 다른 폴더에서 대신 실행하지 않습니다(설치는 폴더와 무관).
+    $work = Get-KitWorkDir $kitDir
+    if ($work.missing -and $act -cne 'install') { return @{ error = 'workdir' } }
+    $vars = @{ KIT_CLASSIC = '1'; NO_COLOR = '1' }
+    if ($work.chosen -and -not $work.missing) { $vars.SUPABASE_WORKDIR = $work.dir }
+    if ($remote) { return Get-KitRemoteSpec $act $body $kitDir $supabasePath $vars }
 
     $confirmed = ($body.confirm -is [bool]) -and $body.confirm
     if (@('install', 'uninstall', 'stopclean') -ccontains $act -and -not $confirmed) { return @{ error = 'confirm' } }
 
-    $vars = @{ KIT_CLASSIC = '1'; NO_COLOR = '1' }
     function Flag($v) { if (($v -is [bool]) -and $v) { '1' } else { '0' } }
 
     if ($act -ceq 'install') {
@@ -47,7 +109,7 @@ function Get-KitRunSpec([string]$act, $body, [string]$kitDir, [string]$supabaseP
         if ($ref -cnotmatch '^[a-z]{20}\z') { return @{ error = 'ref' } }
         $a = "link --project-ref $ref"
     }
-    return @{ target = $supabasePath; args = $a; env = $vars }
+    return @{ target = $supabasePath; args = $a; env = $vars; dir = $work.dir }
 }
 
 # 전체 기능 목록. 번호는 RUN.bat 의 메뉴 번호와 같아야 합니다(시험이 대조합니다).
@@ -153,7 +215,7 @@ function Get-KitRemoteSpec([string]$act, $body, [string]$kitDir, [string]$supaba
     if (-not $supabasePath) { return @{ error = 'notinstalled' } }
     $confirmed = ($body.confirm -is [bool]) -and $body.confirm
     if (@('delfunc', 'unset', 'deploy') -ccontains $act -and -not $confirmed) { return @{ error = 'confirm' } }
-    $root = Find-KitProjectRoot $kitDir $false
+    $root = Get-KitProjectDir $kitDir
     $ref = (Get-KitLink $root).ref
     if (-not $ref) { return @{ error = 'notlinked' } }
     if ([string]$body.ref -cne $ref) { return @{ error = 'target' } }
@@ -306,7 +368,8 @@ function Get-KitStatus([string]$kitDir, [bool]$pinned = $false) {
         if (Test-Path -LiteralPath (Join-Path $env:USERPROFILE '.supabase\access-token')) { $logged = $true }
         else { try { if ((cmdkey /list 2>$null | Out-String) -match '(?i)supabase') { $logged = $true } } catch {} }
     }
-    $root = Find-KitProjectRoot $kitDir $pinned
+    $work = Get-KitWorkDir $kitDir
+    $root = Find-KitProjectRoot $work.dir ($pinned -or $work.chosen)
     $project = Test-KitProjectConfig $root
     $link = Get-KitLink $root
     $admin = $false
@@ -315,6 +378,7 @@ function Get-KitStatus([string]$kitDir, [bool]$pinned = $false) {
         installed = [bool]$supa; version = $version; loggedIn = $logged; project = $project
         projectDir = $root; linkedRef = $link.ref; linkedName = $link.name
         scoop = [bool](Get-Command scoop -ErrorAction SilentlyContinue); admin = $admin
+        workChosen = $work.chosen; workMissing = $work.missing
     }
 }
 

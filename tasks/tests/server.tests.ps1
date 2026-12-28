@@ -198,6 +198,31 @@ try {
     Assert ((Api $srv POST '/api/open' @{kind = 'exports' }).code -eq 404) 'open exports: nothing saved yet'
     Remove-Item -LiteralPath "$($sb.fakes)\push-mode.txt" -Force -ErrorAction SilentlyContinue
 
+    # --- the person's work folder
+    $mine = "$($sb.base)\내 작업 (1) & x"
+    [IO.Directory]::CreateDirectory($mine) | Out-Null
+    Assert ((Api $srv POST '/api/workdir' @{path = "$($sb.base)\nothere" }).json.err -eq 'missing') 'workdir: missing folder refused'
+    Assert ((Api $srv POST '/api/workdir' @{path = 'C:\' }).json.err -eq 'root') 'workdir: a whole drive refused'
+    Assert ((Api $srv POST '/api/workdir' @{path = $mine }).code -eq 200) 'workdir: saved'
+    $i = (Api $srv GET '/api/info').json
+    Assert ($i.projectDir -eq $mine -and $i.workChosen -and -not $i.workMissing) "workdir: info shows it ($($i.projectDir))"
+    $env:FAKE_WHERE = ''
+    $srv6 = Start-Server "$($sb.base)\work6" @{ FAKE_WHERE = '1'; FAKE_SLEEP = ''; FAKE_READ = '' }
+    Assert ((Api $srv6 POST '/api/run' @{act = 'status' }).code -eq 200) 'workdir: status accepted'
+    $w = Wait-Run $srv6
+    Assert ($w.text.Contains("where=$mine|$mine|status")) "workdir: the command ran there ($($w.text))"
+    Assert ((Api $srv6 POST '/api/menu' @{n = 3 }).code -eq 200) 'workdir: black window opens'
+    Remove-Item -LiteralPath $mine -Recurse -Force
+    Assert ((Api $srv6 POST '/api/run' @{act = 'status' }).json.err -eq 'workdir') 'workdir gone: run refused'
+    Assert ((Api $srv6 POST '/api/menu' @{n = 27 }).json.err -eq 'workdir') 'workdir gone: black window refused'
+    Assert ((Api $srv6 GET '/api/names?kind=func').json.err -eq 'workdir') 'workdir gone: list refused'
+    Assert ((Api $srv6 GET '/api/push-preview').json.err -eq 'workdir') 'workdir gone: preview refused'
+    Assert ((Api $srv6 POST '/api/open' @{kind = 'dir' }).code -eq 404) 'workdir gone: nothing to open'
+    Assert ((Api $srv6 GET '/api/info').json.workMissing -eq $true) 'workdir gone: the screen is told'
+    Assert ((Api $srv6 POST '/api/workdir' @{reset = $true }).code -eq 200) 'workdir: back to the kit folder'
+    Assert ((Api $srv6 GET '/api/info').json.projectDir -eq $sb.kit) 'workdir: kit folder again'
+    Api $srv6 POST '/api/quit' | Out-Null
+
     # --- another window can stop a job whose window was closed
     Assert ((Api $srv POST '/api/run' @{act = 'start' }).code -eq 200) 'start again'
     $srv4 = Start-Server "$($sb.base)\work4"

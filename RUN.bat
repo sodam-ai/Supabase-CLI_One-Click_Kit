@@ -96,6 +96,28 @@ if !ERRORLEVEL! EQU 0 set "SUPA_OK=1"
 goto :eof
 
 :HAVE_SUPA
+REM === 내 작업 폴더: 대시보드에서 따로 골랐으면 그 폴더에서 실행합니다(고르지 않았으면 키트 폴더) ===
+set "KIT_WORK=%SCRIPT_DIR%"
+set "KIT_PICKED="
+set "KIT_WORK_FILE=%LOCALAPPDATA%\SoDamSupabaseKit\workdir.txt"
+if exist "!KIT_WORK_FILE!" set /p KIT_PICKED=<"!KIT_WORK_FILE!"
+if not defined KIT_PICKED goto :KIT_WORK_READY
+if exist "!KIT_PICKED!\" goto :KIT_WORK_ENTER
+echo.
+echo   [멈춤] 고른 작업 폴더를 찾을 수 없습니다: !KIT_PICKED!
+echo   다른 폴더에서 대신 실행하지 않았습니다. 폴더를 제자리에 두거나
+echo   '시작하기.bat' 창에서 작업 폴더를 다시 골라 주세요.
+pause
+exit /b 1
+
+:KIT_WORK_ENTER
+REM 작업 폴더에 같은 이름의 파일(supabase.bat 등)이 있어도 그것을 실행하지 않습니다.
+set "NoDefaultCurrentDirectoryInExePath=1"
+cd /d "!KIT_PICKED!"
+set "SUPABASE_WORKDIR=!KIT_PICKED!"
+set "KIT_WORK=!KIT_PICKED!"
+
+:KIT_WORK_READY
 REM === Get version for display ===
 set "SUPA_VER=unknown"
 for /f "tokens=*" %%v in ('supabase --version 2^>nul') do set "SUPA_VER=%%v"
@@ -113,7 +135,7 @@ echo ============================================
 echo   Supabase CLI - Command Center (기능 메뉴)
 echo ============================================
 echo   Version (버전): !SUPA_VER!
-echo   Folder  (폴더): !SCRIPT_DIR!
+echo   Folder  (폴더): !KIT_WORK!
 echo ============================================
 if "!SUPA_VER:~0,2!"=="2." echo   [안내] 이 메뉴는 3.x 기준입니다. 2.x 에서는 온라인 DB 메뉴가 안 될 수 있으니 4번으로 업데이트하세요.
 echo.
@@ -405,7 +427,7 @@ echo ============================================
 echo.
 echo   Creates a 'supabase' folder here with config files.
 echo   이 폴더에 supabase 폴더와 설정 파일을 만듭니다.
-echo   Current folder (현재 폴더): !SCRIPT_DIR!
+echo   Current folder (현재 폴더): !KIT_WORK!
 echo.
 set "CONFIRM="
 set /p CONFIRM=Continue? 계속할까요? (Y=예 / N=아니오):
