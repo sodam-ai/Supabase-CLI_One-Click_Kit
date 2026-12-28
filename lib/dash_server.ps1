@@ -34,6 +34,8 @@ $env:KIT_CLASSIC = '1'
 $env:KIT_FROM_START = '1'
 # 작업 폴더에 같은 이름의 실행 파일이 있어도 cmd 가 그것을 실행하지 않게 합니다.
 $env:NoDefaultCurrentDirectoryInExePath = '1'
+# PC 에 남은 SUPABASE_WORKDIR 이 있으면 명령이 화면에 보이지 않는 폴더에서 실행됩니다. 창에서는 화면의 작업 폴더만 씁니다.
+$env:SUPABASE_WORKDIR = $null
 
 # 방금 설치한 도구가 보이도록 PATH 를 다시 읽습니다. 지금 PATH 가 항상 먼저입니다.
 function Get-FreshPath {

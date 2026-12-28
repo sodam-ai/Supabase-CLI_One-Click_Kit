@@ -1,4 +1,6 @@
 @echo off
+rem A same-named file lying next to the kit must never run in place of a real tool.
+set "NoDefaultCurrentDirectoryInExePath=1"
 chcp 65001 >nul
 if /i "%~1"=="--classic" goto :KIT_CLASSIC_RUN
 if defined KIT_CLASSIC goto :KIT_CLASSIC_RUN

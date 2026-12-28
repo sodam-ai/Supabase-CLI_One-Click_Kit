@@ -1,4 +1,6 @@
 @echo off
+rem A same-named file lying next to the kit must never run in place of a real tool.
+set "NoDefaultCurrentDirectoryInExePath=1"
 chcp 949 >nul
 if /i "%~1"=="--classic" goto :KIT_CLASSIC_RUN
 if defined KIT_CLASSIC goto :KIT_CLASSIC_RUN
@@ -8,6 +10,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0lib\dash_launch.ps1" -
 if not errorlevel 1 exit /b 0
 :KIT_CLASSIC_RUN
 set "KIT_CLASSIC=1"
+REM 폴더 이름에 ! 가 있어도 깨지지 않게, 지연 확장을 켜기 전에 키트 폴더를 잡습니다.
+setlocal DisableDelayedExpansion
+set "SCRIPT_DIR=%~dp0"
+set "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
+cd /d "%SCRIPT_DIR%"
 setlocal EnableDelayedExpansion
 title Supabase CLI - One-Click Installer (원클릭 설치)
 
@@ -15,10 +22,6 @@ REM ============================================
 REM   Supabase CLI - One-Click Installer v2
 REM   Works on any Windows 10/11 computer
 REM ============================================
-
-set "SCRIPT_DIR=%~dp0"
-set "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
-cd /d "%SCRIPT_DIR%"
 
 echo.
 echo ============================================

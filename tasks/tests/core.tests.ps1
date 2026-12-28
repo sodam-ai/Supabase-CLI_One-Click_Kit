@@ -17,6 +17,8 @@ foreach ($bad in 'abc','abcdefghijklmnopqrs & calc',"abcdefghijklmnopqrst`n",'AB
   Assert ((Get-KitRunSpec 'link' @{ref=$bad} $kit $sb).error -eq 'ref') "bad ref [$bad]"
 }
 Assert ((Get-KitRunSpec 'rm' @{} $kit $sb).error -eq 'act') 'unknown act'
+# the table lookup must not be looser than the checks that guard it
+foreach ($a in 'STOPCLEAN', 'StopClean', 'STATUS', 'Link', 'UNINSTALL') { Assert ((Get-KitRunSpec $a @{} $kit $sb).error -eq 'act') "act is case-sensitive: $a" }
 foreach ($a in 'install','uninstall','stopclean') {
   Assert ((Get-KitRunSpec $a @{} $kit $sb).error -eq 'confirm') "$a needs confirm"
   Assert ((Get-KitRunSpec $a @{confirm='false'} $kit $sb).error -eq 'confirm') "$a confirm must be boolean true"
@@ -150,6 +152,10 @@ Assert (($p.files -join '|') -eq '20260101000000_add_orders.sql|20260102000000_a
 $p = ConvertFrom-KitPushPreview "DRY RUN: migrations will *not* be pushed to the database.`nRemote database is up to date.`n"
 Assert ($p.upToDate -and $p.files.Count -eq 0) 'preview: nothing to push'
 Assert ($null -eq (ConvertFrom-KitPushPreview 'something unexpected')) 'preview: unreadable is not "nothing to push"'
+# the CLI takes any <number>_name.sql as a migration, and lists seed files right after them
+$b = [string][char]0x2022
+$p = ConvertFrom-KitPushPreview "Would push these migrations:`n $b 1_drop.sql`n $b 20260102_add.sql`n $b 20260103000000_v2.sql`nWould seed these files:`n $b 01_users.sql`n"
+Assert (($p.files -join '|') -eq '1_drop.sql|20260102_add.sql|20260103000000_v2.sql') "preview: short numbers are listed, seed files are not ($($p.files -join '|'))"
 
 # --- names picked from a list instead of typed
 $fj = '{"functions":[{"slug":"hello"},{"slug":"send-mail"},{"slug":"-evil"},{"slug":"a&calc"}]}'

@@ -1,4 +1,6 @@
 @echo off
+rem A same-named file lying next to the kit must never run in place of a real tool.
+set "NoDefaultCurrentDirectoryInExePath=1"
 chcp 949 >nul
 if /i "%~1"=="--menu" goto :KIT_CLASSIC_RUN
 if /i "%~1"=="--classic" goto :KIT_CLASSIC_RUN
@@ -11,6 +13,11 @@ if not errorlevel 1 exit /b 0
 set "KIT_CLASSIC=1"
 set "KIT_JUMP="
 if /i "%~1"=="--menu" set "KIT_JUMP=%~2"
+REM 폴더 이름에 ! 가 있어도 깨지지 않게, 지연 확장을 켜기 전에 키트 폴더를 잡습니다.
+setlocal DisableDelayedExpansion
+set "SCRIPT_DIR=%~dp0"
+set "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
+cd /d "%SCRIPT_DIR%"
 setlocal EnableDelayedExpansion
 REM 대시보드 창에서 연 검은 창: --one 이면 그 작업만 하고 끝납니다.
 set "KIT_ONE="
@@ -34,10 +41,6 @@ REM ============================================
 REM   Supabase CLI - Command Center v2
 REM   All features in one easy menu
 REM ============================================
-
-set "SCRIPT_DIR=%~dp0"
-set "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
-cd /d "%SCRIPT_DIR%"
 
 REM === Scoop shims PATH boost: find supabase even without reopening the window ===
 if exist "%USERPROFILE%\scoop\shims" set "PATH=%USERPROFILE%\scoop\shims;%PATH%"
@@ -79,7 +82,10 @@ goto :NOT_INSTALLED
 :DO_INSTALL
 echo.
 echo   설치를 시작합니다... (INSTALL.bat)
+REM 절대 경로를 씁니다(네트워크 폴더에서는 cd 가 안 됨). 폴더 이름의 ! 는 지연 확장을 꺼야 남습니다.
+setlocal DisableDelayedExpansion
 call "%SCRIPT_DIR%\INSTALL.bat"
+endlocal
 if exist "%USERPROFILE%\scoop\shims" set "PATH=%USERPROFILE%\scoop\shims;%PATH%"
 call :CHECK_SUPA
 if "!SUPA_OK!"=="1" goto :HAVE_SUPA
@@ -92,6 +98,7 @@ if not defined KIT_ONE pause
 exit /b 1
 
 :OPEN_START
+setlocal DisableDelayedExpansion
 start "" "%SCRIPT_DIR%\시작하기.bat"
 exit /b 0
 
@@ -103,7 +110,7 @@ goto :eof
 
 :HAVE_SUPA
 REM === 내 작업 폴더: 대시보드에서 따로 골랐으면 그 폴더에서 실행합니다(고르지 않았으면 키트 폴더) ===
-set "KIT_WORK=%SCRIPT_DIR%"
+set "KIT_WORK=!SCRIPT_DIR!"
 set "KIT_PICKED="
 set "KIT_WORK_FILE=%LOCALAPPDATA%\SoDamSupabaseKit\workdir.txt"
 if exist "!KIT_WORK_FILE!" set /p KIT_PICKED=<"!KIT_WORK_FILE!"
@@ -763,6 +770,12 @@ echo.
 echo   Combines multiple migration files into one.
 echo   여러 마이그레이션 파일을 하나로 합칩니다.
 echo.
+echo   [주의] 합치면 이전 마이그레이션 파일은 지워지고 하나만 남습니다.
+set "CONFIRM="
+if defined KIT_CONFIRMED set "CONFIRM=Y"
+if not defined KIT_CONFIRMED set /p CONFIRM=합칠까요? Squash now? (Y=예 / N=아니오): 
+if /i "!CONFIRM!" NEQ "Y" goto :MAIN_MENU
+echo.
 call supabase migration squash
 set "KIT_RC=!ERRORLEVEL!"
 echo.
@@ -1312,6 +1325,7 @@ echo   끝났어요. 결과를 확인한 뒤 이 창은 닫아도 됩니다.
 exit /b 0
 :KIT_ONE_FAILED
 echo   실패했어요. 위에 나온 메시지를 확인해 주세요. 확인한 뒤 이 창은 닫아도 됩니다.
+echo   (영어 질문에 No 로 답해 취소했다면 바뀐 것은 없어요.)
 exit /b 0
 :KIT_ONE_NOTHING
 echo   실행하지 않고 끝냈어요. 바뀐 것은 없어요. 이 창은 닫아도 됩니다.

@@ -206,6 +206,13 @@ try {
     Assert ((Api $srv POST '/api/open' @{kind = 'exports' }).code -eq 404) 'open exports: nothing saved yet'
     Remove-Item -LiteralPath "$($sb.fakes)\push-mode.txt" -Force -ErrorAction SilentlyContinue
 
+    # --- a folder setting left on the PC must not send the window somewhere the screen does not show
+    $srv7 = Start-Server "$($sb.base)\work7" @{ FAKE_WHERE = '1'; FAKE_SLEEP = ''; FAKE_READ = ''; SUPABASE_WORKDIR = "$($sb.base)\elsewhere" }
+    Assert ((Api $srv7 POST '/api/run' @{act = 'status' }).code -eq 200) 'stray folder setting: status accepted'
+    $w = Wait-Run $srv7
+    Assert ($w.text.Contains("where=$($sb.kit)||status")) "stray folder setting: runs where the screen says ($($w.text))"
+    Api $srv7 POST '/api/quit' | Out-Null
+
     # --- the person's work folder
     $mine = "$($sb.base)\내 작업 (1) & x"
     [IO.Directory]::CreateDirectory($mine) | Out-Null

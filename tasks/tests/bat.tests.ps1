@@ -243,6 +243,7 @@ $r = Invoke-Bat2 $sb 'RUN.bat' '--menu 27 --one' $win
 Assert ($r.out -match '끝났어요' -and $r.out -notmatch '실패했어요|실행하지 않') 'success says done'
 $r = Invoke-Bat2 $sb 'RUN.bat' '--menu 27 --one' (With $win @{ FAKE_FAIL = 'projects' })
 Assert ($r.out -match '실패했어요' -and $r.out -notmatch '끝났어요') 'failure says failed'
+Assert ($r.out -match '취소했다면 바뀐 것은 없어요') 'a No answered to the tool is not only "failed"'
 $r = Invoke-Bat2 $sb 'RUN.bat' '--menu 2 --one' (With $win @{ FAKE_LOGOUTFAIL = '1' })
 Assert ($r.out -match '실패했어요') 'failed logout says failed'
 $r = Invoke-Bat2 $sb 'RUN.bat' '--menu 13 --one' $win "N`r`n"
@@ -251,6 +252,59 @@ $r = Invoke-Bat2 $sb 'RUN.bat' '--menu 18 --one' $win "`r`n"
 Assert ($r.out -match '실행하지 않') 'empty input says nothing ran'
 $r = Invoke-Bat2 $sb 'RUN.bat' '--menu 10 --one' (With $win @{ FAKE_STOPFAIL = '1' }) "1`r`n"
 Assert ($r.out -match '실패했어요') 'a failed stop says failed'
+# merging migrations deletes the older files: the black menu asks first (the window already did)
+$r = Invoke-Bat2 $sb 'RUN.bat' '--menu 21 --one' $win "`r`n"
+Assert (-not (Has $r 'supabase migration squash') -and $r.out -match '실행하지 않') 'merge migrations: Enter alone does nothing'
+$r = Invoke-Bat2 $sb 'RUN.bat' '--menu 21 --one' $win "Y`r`n"
+Assert (Has $r 'supabase migration squash') 'merge migrations: runs after Y'
+$r = Invoke-Bat2 $sb 'RUN.bat' '--menu 21 --one --confirmed' $win
+Assert (Has $r 'supabase migration squash') 'merge migrations: no second question after the window asked'
+
+# ---- a file that happens to sit next to the kit (it may live right in Downloads) never runs
+foreach ($case in @(@('RUN.bat', ''), @('INSTALL.bat', ''), @('UNINSTALL.bat', ''), @('시작하기.bat', ''), @('RUN.bat', '--menu 3 --one'))) {
+    $sb = New-KitSandbox
+    Assert-Isolated $sb
+    [IO.File]::WriteAllText("$($sb.kit)\lib\dash_launch.ps1", 'exit 0')
+    $mark = "$($sb.base)\planted.txt"
+    foreach ($x in 'powershell', 'supabase', 'net', 'where', 'findstr', 'scoop') { [IO.File]::WriteAllText("$($sb.kit)\$x.cmd", "@echo $x>>`"$mark`"`r`n@exit /b 0`r`n") }
+    $there = $sb.Clone(); $there.base = $sb.kit    # double-click: the current folder is the kit folder
+    $r = Invoke-Bat2 $there $case[0] $case[1]
+    $ran = $(if (Test-Path -LiteralPath $mark) { (Get-Content -LiteralPath $mark) -join ',' } else { '' })
+    Assert ($ran -eq '') "$($case[0]) $($case[1]): a file beside the kit ran ($ran)"
+    if ($case[1]) { Assert (Has $r 'supabase --version') 'and the real tool was used' }
+}
+
+# ---- a kit folder with "!" in its name (people use it to keep a folder on top)
+$sb = New-KitSandbox '!work'
+Assert-Isolated $sb
+$bang = @{ KIT_CLASSIC = '1'; KIT_FROM_START = '1'; FAKE_WHERE = '1' }
+# the window opens its black window from C:\Windows: here the current folder is also not the kit folder
+$r = Invoke-Bat2 $sb 'RUN.bat' '--menu 11 --one' $bang
+Assert ($r.out -match [regex]::Escape("where=$($sb.kit)|")) "'!' folder: runs in the kit folder ($($r.out -split "`n" | Where-Object { $_ -match 'where=' }))"
+foreach ($f in 'RUN.bat', 'INSTALL.bat', 'UNINSTALL.bat') {
+    $r = Invoke-Bat2 $sb $f $(if ($f -eq 'RUN.bat') { '--menu 3 --one' } else { '--classic' }) $bang "N`r`n`r`n"
+    Assert ($r.out -notmatch '경로를 찾을 수 없') "'!' folder: $f finds its own folder"
+}
+# the menu's "not installed yet" way out calls the installer next to it
+Remove-Item -LiteralPath "$($sb.fakes)\supabase.exe"
+$r = Invoke-Bat2 $sb 'RUN.bat' '--classic' $bang "1`r`nN`r`n`r`n0`r`n"
+Assert ($r.out -match 'One-Click Installer' -and $r.out -notmatch '경로를 찾을 수 없') "'!' folder: the menu can still start the installer"
+# when that install works, the menu itself opens (the menu needs its !variables! back)
+Copy-Item -LiteralPath (Get-FakeExe) "$($sb.base)\supabase.keep"
+[IO.File]::WriteAllText("$($sb.kit)\INSTALL.bat", "@echo off`r`ncopy /y `"$($sb.base)\supabase.keep`" `"$($sb.fakes)\supabase.exe`" >nul`r`nexit /b 0`r`n", [Text.Encoding]::GetEncoding(949))
+$r = Invoke-Bat2 $sb 'RUN.bat' '--classic' $bang "1`r`n0`r`n"
+Assert ($r.out -match [regex]::Escape("(폴더): $($sb.kit)")) "'!' folder: the menu opens after installing from it"
+
+# ---- a kit on a network folder: cmd cannot cd there, "install now" must still find the installer
+$sb = New-KitSandbox
+Assert-Isolated $sb
+Remove-Item -LiteralPath "$($sb.fakes)\supabase.exe"
+$share = $sb.Clone()
+$share.kit = '\\localhost\' + $sb.kit.Substring(0, 1) + '$' + $sb.kit.Substring(2)
+if (Test-Path -LiteralPath $share.kit) {
+    $r = Invoke-Bat2 $share 'RUN.bat' '--classic' @{ KIT_CLASSIC = '1'; KIT_FROM_START = '1' } "1`r`nN`r`n`r`n0`r`n"
+    Assert ($r.out -match 'One-Click Installer') 'network folder: the menu can still start the installer'
+} else { 'SKIP network folder: this PC has no reachable local share' }
 
 # ---- stage 3: a chosen work folder
 $sb = New-KitSandbox

@@ -147,6 +147,7 @@ Terms can change, so check the [official pricing page](https://supabase.com/pric
 
 > The window (dashboard) exists **from v1.2.0**; the screens in this manual (project link first, work folder, pick from a list) are **from v1.3.0**. A `.7z` with only the files you need is on the [latest release](https://github.com/sodam-ai/Supabase-CLI_One-Click_Kit/releases/latest) page (you may need an extractor such as 7-Zip).
 > If you are new, **method 1** below is easier because Windows can extract it by itself.
+> The v1.3.0 `.7z` does not have the [latest fixes](#20-update-summary) yet. **Method 1** downloads the latest `main`, which has them.
 
 **Method 1: ZIP file (recommended for first-time users)**
 
@@ -339,7 +340,7 @@ Items tagged **주의** (caution) go through a confirmation dialog.
 
 ![Confirmation dialog for item 13 with the target project name, two files to upload, and cancel and proceed buttons (example values).](docs/images/09-confirm.png)
 
-> ⚠️ **The black-window menu behaves differently.** The kit asks again only for item 2 (log out), 6 (prepare folder), 13, 14, 26, the data delete in item 10, and, in item 41, commands that look hard to undo (`delete`, `reset`, `unlink`, `destroy`, `push`, `deploy`, `unset`, `remove`, `squash`, `repair`, `truncate`, `activate`, `--no-backup`, `rm`, `down`, `drop`, `query`, `secrets set`).
+> ⚠️ **The black-window menu behaves differently.** The kit asks again only for item 2 (log out), 6 (prepare folder), 13, 14, 21, 26, the data delete in item 10, and, in item 41, commands that look hard to undo (`delete`, `reset`, `unlink`, `destroy`, `push`, `deploy`, `unset`, `remove`, `squash`, `repair`, `truncate`, `activate`, `--no-backup`, `rm`, `down`, `drop`, `query`, `secrets set`).
 > **Items 12, 21, 24, 31, 32 and 39 run without the kit's confirmation once you enter the number and values** (the CLI may still ask).
 > **Item 35 (upload to storage) asks for no confirmation in either the window or the black window.**
 
@@ -610,7 +611,7 @@ flowchart LR
 - A new secret token is made on every run and requests without it are refused. The Host address is checked too.
 - A rule (CSP) stops the screen from loading outside content.
 - Risky actions run only if the folder and project shown on screen are unchanged.
-- A file such as `supabase.bat` inside the work folder is not run in place of the CLI.
+- A same-named file such as `supabase.bat` or `scoop.cmd` in the kit folder or the work folder is not run in place of the real program.
 - Removing the download block applies **only to the kit's files**, and runs automatically when you open the window or the `시작하기.bat` menu.
 - In the window, **caution** items go through a confirmation dialog. For the black-window menu and item 35, see the [exceptions in 10-6](#10-6-all-41-features).
 - The kit's code sends no information to the developer. However, the Supabase CLI's usage statistics and the browser's own communication follow each company's policy.
@@ -745,9 +746,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tasks\tests\server.tests.ps1
 
 | Test | What it checks | Result on 2026-12-28 |
 |---|---|---|
-| `core.tests.ps1` | State detection, menu list, work folder, run conditions | 166 passed |
-| `bat.tests.ps1` | Behavior of the bat files | 142 passed |
-| `server.tests.ps1` | Window server requests and blocking | 105 passed |
+| `core.tests.ps1` | State detection, menu list, work folder, run conditions | 172 passed |
+| `bat.tests.ps1` | Behavior of the bat files | 159 passed |
+| `server.tests.ps1` | Window server requests and blocking | 107 passed |
 | `ui-server.ps1` + `ui-check.js` | Screen behavior (needs Playwright) | 107 passed |
 
 For the screen test, start the server with `tasks\tests\ui-server.ps1 -UrlFile <file>`, open the address written in that file with Playwright, then run `tasks\tests\ui-check.js`.
@@ -811,6 +812,20 @@ Supabase-CLI_One-Click_Kit/
 ## 20. Update summary
 
 Based on the Git history. Click a title to expand it.
+
+<details>
+<summary><b>After v1.3.0, not yet released</b> (2026-12-28)</summary>
+
+- Fixed problems found in a pre-release check. They are on `main`, not in the v1.3.0 `.7z`
+  - A same-named file lying in the kit folder could run instead of the real program
+  - With `!` in the folder name, commands could run outside the kit folder
+  - Black-window item 21 (squash migrations) merged files without asking (it now asks Y/N)
+  - Sending a command name in capitals to the window server skipped the confirmation
+  - The online push preview missed some file names
+  - A leftover `SUPABASE_WORKDIR` setting on the PC made the window work in a different folder
+  - Answering No to an English question only showed "failed"
+
+</details>
 
 <details>
 <summary><b>v1.3.0</b> (2026-12-28)</summary>
