@@ -10,6 +10,7 @@ try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}
 # 이 파일은 lib 폴더 안에 있으므로, 그 부모가 키트 루트입니다.
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
+. (Join-Path $PSScriptRoot 'dash_core.ps1')   # 함수만 정의합니다(연결 상태 읽기에 씀)
 
 # 방금 Scoop 으로 설치한 경우에도 supabase 가 인식되도록 PATH 보강
 $env:KIT_FROM_START = '1'   # 시작하기.bat 에서 실행됨을 자식 .bat 에 표시 (직접 실행 안내 숨김)
@@ -249,7 +250,8 @@ while ($true) {
     $installed = Test-Supabase
     $ver       = Get-SupaVersion
     $loggedIn  = $installed -and (Test-LoggedIn)
-    $proj      = Test-ProjectHere
+    $link      = Get-KitLink (Find-KitProjectRoot $Root $false)
+    $linkedTo  = $(if ($link.name) { $link.name } else { $link.ref })
 
     if (-not $installed) {
         $next = '1'; $nextMsg = '먼저 [1] 처음 설정(설치)을 누르세요.'
@@ -257,11 +259,11 @@ while ($true) {
     elseif (-not $loggedIn) {
         $next = '2'; $nextMsg = '이제 [2] 로그인을 누르세요.'
     }
-    elseif (-not $proj) {
-        $next = '3'; $nextMsg = '[3] 새 프로젝트 만들기 또는 [4] 온라인 프로젝트 연결을 누르세요.'
+    elseif (-not $linkedTo) {
+        $next = '4'; $nextMsg = '[4] 프로젝트 연결을 누르세요. (내 컴퓨터에서만 돌려 보려면 [3] 다음 [5], Docker 필요)'
     }
     else {
-        $next = '5'; $nextMsg = '준비 완료! [5] 로컬 개발 또는 [6] 전체 기능을 쓸 수 있어요.'
+        $next = '6'; $nextMsg = '준비 완료! [6] 전체 기능을 쓸 수 있어요.'
     }
 
     $statusLines = @()
@@ -269,13 +271,15 @@ while ($true) {
     else            { $statusLines += @{ Text =  '     설치 상태 : 아직 설치 안 됨'; Color = 'Yellow' } }
     if ($loggedIn)  { $statusLines += @{ Text =  '     로그인    : 됨';   Color = 'Green' } }
     else            { $statusLines += @{ Text =  '     로그인    : 안 됨'; Color = 'Yellow' } }
+    if ($linkedTo)  { $statusLines += @{ Text = "     연결      : $linkedTo"; Color = 'Green' } }
+    else            { $statusLines += @{ Text =  '     연결      : 아직 안 됨'; Color = 'Yellow' } }
     $statusLines += @{ Text = '' }
     $statusLines += @{ Text = "   >>> $nextMsg"; Color = 'White'; Back = 'DarkBlue' }
 
     $items = @(
         @{ Key = '1'; Text = '처음 설정      (Supabase 설치하기)' }
         @{ Key = '2'; Text = '로그인         (내 Supabase 계정 연결)' }
-        @{ Key = '3'; Text = '새 프로젝트     (이 폴더에 새로 만들기)' }
+        @{ Key = '3'; Text = '이 폴더 준비    (내 컴퓨터에서 돌릴 때만)' }
         @{ Key = '4'; Text = '프로젝트 연결   (이미 만든 온라인 프로젝트에 연결)' }
         @{ Key = '5'; Text = '로컬 개발 시작  (내 컴퓨터에서 미리 보기, Docker 필요)' }
         @{ Key = '6'; Text = '전체 기능 메뉴  (고급: 41가지 기능 전부)'; Color = 'Yellow' }
@@ -322,7 +326,7 @@ while ($true) {
         '3' {
             Clear-Host
             if (-not $installed) { Show-NeedInstall; break }
-            Write-Host '  [3] 새 프로젝트 - 이 폴더에 Supabase 설정 파일을 만듭니다.' -ForegroundColor Cyan
+            Write-Host '  [3] 이 폴더 준비 - 이 폴더에 Supabase 설정 파일을 만듭니다.' -ForegroundColor Cyan
             Write-Host ''
             Write-Host "  - 위치: $Root"
             Write-Host '  - supabase 라는 폴더와 설정 파일이 생깁니다 (기존 파일은 지우지 않음).'

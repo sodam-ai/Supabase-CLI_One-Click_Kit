@@ -52,11 +52,11 @@ function Get-KitMenu {
     $rows = @(
         '1|계정|로그인', '2|계정|로그아웃',
         '3|버전|버전 보기', '4|버전|최신으로 업데이트', '5|버전|전체 서비스 버전',
-        '6|프로젝트 설정|새 프로젝트 만들기', '7|프로젝트 설정|온라인 프로젝트 연결', '8|프로젝트 설정|템플릿으로 시작',
+        '6|프로젝트 설정|이 폴더 준비하기', '7|프로젝트 설정|온라인 프로젝트 연결', '8|프로젝트 설정|템플릿으로 시작',
         '9|내 컴퓨터(로컬)|로컬 켜기', '10|내 컴퓨터(로컬)|로컬 끄기', '11|내 컴퓨터(로컬)|로컬 상태 보기',
         '12|데이터베이스|온라인에서 가져오기', '13|데이터베이스|온라인에 반영', '14|데이터베이스|로컬 DB 초기화',
         '15|데이터베이스|바뀐 점 보기', '16|데이터베이스|구조 내보내기', '17|데이터베이스|문제 점검',
-        '18|마이그레이션|새로 만들기', '19|마이그레이션|목록 보기', '20|마이그레이션|대기분 적용', '21|마이그레이션|합치기',
+        '18|마이그레이션|새로 만들기', '19|마이그레이션|목록 보기', '20|마이그레이션|내 컴퓨터 DB에 새 변경 적용', '21|마이그레이션|합치기',
         '22|엣지 함수|새 함수 만들기', '23|엣지 함수|내 컴퓨터에서 실행', '24|엣지 함수|온라인에 배포', '25|엣지 함수|함수 목록', '26|엣지 함수|함수 삭제',
         '27|프로젝트/조직|프로젝트 목록', '28|프로젝트/조직|조직 목록', '29|프로젝트/조직|API 키 보기',
         '30|비밀값|목록', '31|비밀값|설정', '32|비밀값|삭제',
@@ -136,8 +136,54 @@ function Convert-KitLogBytes([byte[]]$bytes) {
     return ($lines -join "`n")
 }
 
+# CLI 는 현재 폴더에 supabase 설정이 없으면 상위 폴더에서 찾습니다. 같은 규칙으로 대상 폴더를 정합니다.
+# $pinned: 사람이 폴더를 직접 골랐으면 그 폴더를 벗어나지 않습니다.
+function Find-KitProjectRoot([string]$dir, [bool]$pinned) {
+    if (-not $pinned) {
+        for ($d = $dir; $d; $d = [IO.Path]::GetDirectoryName($d)) {
+            if (Test-KitProjectConfig $d) { return $d }
+        }
+    }
+    return $dir
+}
+
+function Test-KitProjectConfig([string]$dir) {
+    foreach ($f in 'config.jsonc', 'config.json', 'config.toml') {
+        if (Test-Path -LiteralPath (Join-Path $dir "supabase\$f")) { return $true }
+    }
+    return $false
+}
+
+# 연결된 온라인 프로젝트. CLI 가 supabase\.temp 에 적어 둔 값을 읽습니다(인터넷 안 씀).
+function Get-KitLink([string]$root) {
+    $none = @{ ref = ''; name = '' }
+    $temp = Join-Path $root 'supabase\.temp'
+    try { $ref = ([IO.File]::ReadAllText((Join-Path $temp 'project-ref'))).Trim() } catch { return $none }
+    if ($ref -cnotmatch '^[a-z]{20}\z') { return $none }
+    $name = ''
+    try {
+        $o = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $temp 'linked-project.json'), [Text.Encoding]::UTF8))
+        foreach ($p in $o, $o.project, $o.active_branch) {
+            if ($p -and ([string]$p.ref -ceq $ref) -and $p.name) { $name = [string]$p.name; break }
+        }
+    } catch {}
+    return @{ ref = $ref; name = $name }
+}
+
+# `db push --remote --dry-run` 출력에서 올릴 파일 이름을 꺼냅니다. 못 읽으면 $null("없음"으로 여기지 않음).
+function ConvertFrom-KitPushPreview([string]$text) {
+    $i = $text.IndexOf('Would push these migrations:')
+    if ($i -ge 0) {
+        $files = @([regex]::Matches($text.Substring($i), '\d{14}_[^\\/\r\n]*?\.sql') | ForEach-Object { $_.Value } | Select-Object -Unique)
+        if ($files.Count) { return @{ upToDate = $false; files = $files } }
+        return $null
+    }
+    if ($text -match '(?i)database is up to date') { return @{ upToDate = $true; files = @() } }
+    return $null
+}
+
 # 판정 방식은 lib\start.ps1 과 같습니다.
-function Get-KitStatus([string]$kitDir) {
+function Get-KitStatus([string]$kitDir, [bool]$pinned = $false) {
     $ErrorActionPreference = 'Continue'
     $supa = Get-Command supabase -ErrorAction SilentlyContinue
     $version = ''
@@ -147,14 +193,14 @@ function Get-KitStatus([string]$kitDir) {
         if (Test-Path -LiteralPath (Join-Path $env:USERPROFILE '.supabase\access-token')) { $logged = $true }
         else { try { if ((cmdkey /list 2>$null | Out-String) -match '(?i)supabase') { $logged = $true } } catch {} }
     }
-    $project = $false
-    foreach ($f in 'config.jsonc', 'config.json', 'config.toml') {
-        if (Test-Path -LiteralPath (Join-Path $kitDir "supabase\$f")) { $project = $true }
-    }
+    $root = Find-KitProjectRoot $kitDir $pinned
+    $project = Test-KitProjectConfig $root
+    $link = Get-KitLink $root
     $admin = $false
     try { $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) } catch {}
     return @{
         installed = [bool]$supa; version = $version; loggedIn = $logged; project = $project
+        projectDir = $root; linkedRef = $link.ref; linkedName = $link.name
         scoop = [bool](Get-Command scoop -ErrorAction SilentlyContinue); admin = $admin
     }
 }

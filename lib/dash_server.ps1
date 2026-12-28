@@ -95,12 +95,13 @@ function Watch-Stop {
     if ((Test-ChildRunning) -and $script:stopEvent.WaitOne(0)) { Stop-Tree $script:child }
 }
 
-# 명령을 실행해 표준 출력만 받습니다. 실패하거나 시간이 넘으면 $null.
-function Invoke-KitCapture([string]$exe, [string]$argLine, [int]$timeoutMs) {
+# 명령을 실행해 출력을 받습니다. 시간이 넘으면 $null. $withErrors 면 오류 글도 함께 받습니다.
+function Invoke-KitCapture([string]$exe, [string]$argLine, [int]$timeoutMs, [bool]$withErrors = $false) {
     $out = Join-Path $WorkDir 'capture.tmp'
+    $err = $(if ($withErrors) { '2>&1' } else { '2>nul' })
     $psi = New-Object Diagnostics.ProcessStartInfo
     $psi.FileName = $env:ComSpec
-    $psi.Arguments = '/d /c ""' + $exe + '" ' + $argLine + ' >"' + $out + '" 2>nul"'
+    $psi.Arguments = '/d /c ""' + $exe + '" ' + $argLine + ' >"' + $out + '" ' + $err + '"'
     $psi.UseShellExecute = $false
     $psi.CreateNoWindow = $true
     $psi.RedirectStandardInput = $true
@@ -110,8 +111,9 @@ function Invoke-KitCapture([string]$exe, [string]$argLine, [int]$timeoutMs) {
         $p = [Diagnostics.Process]::Start($psi)
         $p.StandardInput.Close()
         if (-not $p.WaitForExit($timeoutMs)) { Stop-Tree $p; return $null }
-        if ($p.ExitCode -ne 0) { return $null }
-        return [IO.File]::ReadAllText($out, [Text.Encoding]::UTF8)
+        $text = ''
+        if (Test-Path -LiteralPath $out) { $text = [IO.File]::ReadAllText($out, [Text.Encoding]::UTF8) }
+        return @{ rc = $p.ExitCode; text = $text }
     } finally { Remove-Item -LiteralPath $out -Force -ErrorAction SilentlyContinue }
 }
 
@@ -175,11 +177,25 @@ function Handle-Api($ctx, [string]$path, $req) {
             $env:Path = Get-FreshPath
             $cli = Get-SupabasePath
             if (-not $cli) { Send-Json $ctx @{ err = 'notinstalled' } 409; return }
-            $text = Invoke-KitCapture $cli 'projects list --output-format json' 30000
+            $res = Invoke-KitCapture $cli 'projects list --output-format json' 30000
             $list = $null
-            if ($null -ne $text) { $list = ConvertFrom-KitProjects $text }
+            if ($res -and $res.rc -eq 0) { $list = ConvertFrom-KitProjects $res.text }
             if ($null -eq $list) { Send-Json $ctx @{ err = 'list' } 502; return }
             Send-Json $ctx @{ projects = $list }; return
+        }
+        '/api/push-preview' {
+            # 읽기만 합니다(--dry-run). 실제 반영은 사람이 확인한 뒤 검은 창에서 합니다.
+            if (-not (Test-KitJobFree)) { Send-Json $ctx @{ err = 'busy' } 409; return }
+            $env:Path = Get-FreshPath
+            $cli = Get-SupabasePath
+            if (-not $cli) { Send-Json $ctx @{ err = 'notinstalled' } 409; return }
+            $res = Invoke-KitCapture $cli 'db push --remote --dry-run' 60000 $true
+            $preview = $null
+            if ($res -and $res.rc -eq 0) { $preview = ConvertFrom-KitPushPreview $res.text }
+            if ($preview) { Send-Json $ctx $preview; return }
+            $tail = ''
+            if ($res) { $tail = (@($res.text -split "`r?`n" | Where-Object { $_.Trim() }) | Select-Object -Last 3) -join "`n" }
+            Send-Json $ctx @{ err = 'preview'; detail = $tail } 502; return
         }
         '/api/log' {
             $from = [long]0

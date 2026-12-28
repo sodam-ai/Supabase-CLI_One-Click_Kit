@@ -112,5 +112,40 @@ foreach ($f in 'start.ps1', 'dash_launch.ps1', 'dash_server.ps1') {
 }
 Remove-Item -LiteralPath $d -Recurse -Force
 
+# --- which folder the CLI really works in (it looks upward when the folder has no setup)
+$t = Join-Path $env:TEMP ('kitcore-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Force "$t\a\supabase\.temp", "$t\a\b (1) & x\c" | Out-Null
+Set-Content -LiteralPath "$t\a\supabase\config.toml" 'x'
+$deep = "$t\a\b (1) & x\c"
+Assert ((Find-KitProjectRoot $deep $false) -eq "$t\a") 'finds the setup folder above, like the CLI'
+Assert ((Find-KitProjectRoot $deep $true) -eq $deep) 'a chosen folder is never left'
+New-Item -ItemType Directory -Force "$t\none" | Out-Null
+$r = Find-KitProjectRoot "$t\none" $false
+Assert ($r -eq "$t\none" -or -not $r.StartsWith($t)) 'no setup anywhere near: the folder itself'
+
+# --- which online project is linked
+$temp = "$t\a\supabase\.temp"
+Assert ((Get-KitLink "$t\a").ref -eq '') 'not linked'
+Set-Content -LiteralPath "$temp\project-ref" $ref
+Assert ((Get-KitLink "$t\a").ref -eq $ref -and (Get-KitLink "$t\a").name -eq '') 'linked, name unknown'
+foreach ($shape in "{""ref"":""$ref"",""name"":""shop""}", "{""project"":{""ref"":""$ref"",""name"":""shop""}}") {
+  [IO.File]::WriteAllText("$temp\linked-project.json", $shape)
+  Assert ((Get-KitLink "$t\a").name -eq 'shop') "name read from $shape"
+}
+[IO.File]::WriteAllText("$temp\linked-project.json", '{"ref":"zzzzzzzzzzzzzzzzzzzz","name":"other"}')
+Assert ((Get-KitLink "$t\a").name -eq '') 'a name for a different project is not shown'
+[IO.File]::WriteAllText("$temp\linked-project.json", 'not json')
+Assert ((Get-KitLink "$t\a").ref -eq $ref) 'broken cache keeps the id'
+Set-Content -LiteralPath "$temp\project-ref" 'x & calc'
+Assert ((Get-KitLink "$t\a").ref -eq '') 'a strange id is ignored'
+Remove-Item -LiteralPath $t -Recurse -Force
+
+# --- preview of what "push" would upload
+$p = ConvertFrom-KitPushPreview "DRY RUN: migrations will *not* be pushed to the database.`nWould push these migrations:`n * 20260101000000_add_orders.sql`n * 20260102000000_add index.sql`n"
+Assert (($p.files -join '|') -eq '20260101000000_add_orders.sql|20260102000000_add index.sql' -and -not $p.upToDate) 'preview lists the files'
+$p = ConvertFrom-KitPushPreview "DRY RUN: migrations will *not* be pushed to the database.`nRemote database is up to date.`n"
+Assert ($p.upToDate -and $p.files.Count -eq 0) 'preview: nothing to push'
+Assert ($null -eq (ConvertFrom-KitPushPreview 'something unexpected')) 'preview: unreadable is not "nothing to push"'
+
 Write-Host "pass=$($script:pass) fail=$($script:fail)"
 if ($script:fail) { exit 1 }

@@ -62,6 +62,8 @@ function Compare-Classic($bat, $stdin, $name) {
     $now = [regex]::Replace($b.out, '(?m)^.*- Local DB data of the project in this folder.*\r?\n', '')
     $was = [regex]::Replace($a.out, '(?m)^  To also remove Docker images[^\r\n]*\r?\n    docker system prune -a\r?\n', "<docker-advice>`r`n")
     $now = [regex]::Replace($now, '(?m)^  Docker images are kept\.[^\r\n]*\r?\n(    [^\r\n]*\r?\n){2}', "<docker-advice>`r`n")
+    $was = $was.Replace('6. 새 프로젝트 만들기 (Init New Project)', '6. 이 폴더 준비하기 (Init - local setup)')
+    $was = $was.Replace('20. 대기분 적용 (Apply Pending Migrations)', '20. 내 컴퓨터 DB에 새 변경 적용 (Apply to local DB)')
     Assert ($was.Replace($old.base, '<b>') -eq $now.Replace($new.base, '<b>')) "$name same screen"
 }
 Compare-Classic 'RUN.bat' "7`r`nabcdefghijklmnopqrst`r`n`r`n0`r`n0`r`n0`r`n" 'menu 7 link'

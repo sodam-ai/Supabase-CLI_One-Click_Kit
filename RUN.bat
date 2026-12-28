@@ -127,7 +127,7 @@ echo    4. 최신으로 업데이트 (Update CLI to latest)
 echo    5. 전체 서비스 버전 (Show All Service Versions)
 echo.
 echo   --- 프로젝트 설정 (Project Setup) ---
-echo    6. 새 프로젝트 만들기 (Init New Project)
+echo    6. 이 폴더 준비하기 (Init - local setup)
 echo    7. 온라인 프로젝트 연결 (Link to Remote Project)
 echo    8. 템플릿으로 시작 (Bootstrap from Template)
 echo.
@@ -147,7 +147,7 @@ echo.
 echo   --- 마이그레이션 (Migrations) ---
 echo   18. 새로 만들기 (Create New Migration)
 echo   19. 목록 보기 (List All Migrations)
-echo   20. 대기분 적용 (Apply Pending Migrations)
+echo   20. 내 컴퓨터 DB에 새 변경 적용 (Apply to local DB)
 echo   21. 합치기 (Squash Migrations)
 echo.
 echo   --- 엣지 함수 (Edge Functions) ---
@@ -400,7 +400,7 @@ REM ============================================
 cls
 echo.
 echo ============================================
-echo   Init New Supabase Project (새 프로젝트 만들기)
+echo   Init (이 폴더 준비하기)
 echo ============================================
 echo.
 echo   Creates a 'supabase' folder here with config files.
@@ -716,7 +716,7 @@ goto :MAIN_MENU
 cls
 echo.
 echo ============================================
-echo   Apply Pending Migrations (대기분 적용)
+echo   Apply to local DB (내 컴퓨터 DB에 새 변경 적용)
 echo ============================================
 echo.
 call supabase migration up

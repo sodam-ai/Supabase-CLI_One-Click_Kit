@@ -30,7 +30,7 @@ section{display:flex;flex-direction:column;gap:18px}
 .chip.ok::before{background:#1BA672}
 .chip.no::before{background:#E39B14}
 .band{background:var(--ink);color:#fff;border-radius:22px;padding:26px}
-.path{list-style:none;margin:0 0 22px;padding:0;display:grid;grid-template-columns:repeat(4,1fr)}
+.path{list-style:none;margin:0 0 22px;padding:0;display:grid;grid-template-columns:repeat(3,1fr)}
 .path li{position:relative;text-align:center;font-size:14px;color:#AFBDE6}
 .path li+li::before{content:"";position:absolute;top:15px;right:calc(50% + 22px);width:calc(100% - 44px);height:2px;background:#33416B}
 .path li.done+li::before{background:#6FE0B0}
@@ -46,6 +46,8 @@ section{display:flex;flex-direction:column;gap:18px}
 .panel{background:var(--surf);border:1px solid var(--line);border-radius:18px;padding:6px 20px}
 .row{display:grid;grid-template-columns:110px minmax(0,1fr);gap:14px;padding:14px 0;align-items:center}
 .row+.row{border-top:1px solid var(--line)}
+.row[hidden]+.row{border-top:0}
+#run-result .btns{margin-top:10px}
 .btns{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .btn{padding:8px 16px;border-radius:11px;border:1px solid var(--line2);background:#fff;font-weight:600;font-size:14.5px}
 .btn:hover:not(:disabled){border-color:var(--pri);background:var(--pri-t)}
@@ -60,6 +62,15 @@ section{display:flex;flex-direction:column;gap:18px}
 .note.ok{background:var(--okbg);border-color:#B5E4CD;color:#0A5239}
 .note.warn{background:var(--warnbg);border-color:#F2D58A;color:var(--warn)}
 .note.bad{background:var(--badbg);border-color:#F1C4C0;color:#7A1710}
+.chip{max-width:100%}
+.chip span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fold{padding:12px 20px}
+.fold summary{cursor:pointer;font-weight:700}
+.fold summary .hint{font-weight:400;margin-left:6px}
+.fold .btns{margin-top:10px}
+#log-box summary{cursor:pointer;font-weight:600;margin-bottom:8px}
+#log-box .btns{margin-top:8px}
+#dlg-body{white-space:pre-line;overflow-wrap:anywhere;max-height:52vh;overflow:auto}
 .check{display:flex;gap:10px;align-items:flex-start;padding:10px 0;cursor:pointer}
 .check input{width:18px;height:18px;margin:4px 0 0;flex:none;accent-color:var(--pri)}
 .check small{display:block;color:var(--ink2);font-size:13.5px}
@@ -107,7 +118,7 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
   <div class="note bad" id="lost" hidden>연결이 끊겼어요. 이 창을 닫고 파일을 다시 더블클릭해 주세요.</div>
 
   <section id="s-home">
-    <div><h1 id="headline">상태를 확인하고 있어요</h1><p class="sub">잘 모르겠으면 파란 큰 버튼 하나만 누르면 돼요.</p></div>
+    <div><h1 id="headline">상태를 확인하고 있어요</h1><p class="sub" id="home-sub">파란 큰 버튼을 순서대로 누르면 돼요.</p></div>
     <div class="chips" id="chips"></div>
     <div class="band">
       <ol class="path" id="path"></ol>
@@ -115,28 +126,31 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
       <p class="bandnote" id="nextnote"></p>
     </div>
     <div class="panel">
-      <div class="row"><h2>시작</h2><div class="btns">
-        <button class="btn" data-act="go" data-screen="install">설치</button>
-        <button class="btn" data-act="menu" data-n="1">로그인 (검은 창)</button>
-        <button class="btn" data-act="init">새 프로젝트</button>
-        <button class="btn" data-act="link">온라인 연결</button>
+      <div class="row" id="row-online" hidden><h2>인터넷 프로젝트</h2><div class="btns">
+        <button class="btn" id="btn-login" data-act="menu" data-n="1">로그인 (검은 창)</button>
+        <button class="btn" id="btn-link" data-act="link">프로젝트 연결</button>
+        <button class="btn" data-act="open" data-kind="supabase">Supabase 사이트</button>
       </div></div>
-      <div class="row"><h2>내 컴퓨터</h2><div class="btns">
+      <div class="row" id="row-more"><h2>더 보기</h2><div class="btns">
+        <button class="btn" data-act="go" data-screen="all">41개 기능 모두 보기</button>
+        <button class="btn" data-act="open" data-kind="guide">설명서</button>
+        <button class="btn" data-act="go" data-screen="help">문제 해결</button>
+      </div></div>
+    </div>
+    <details class="panel fold" id="local-box" hidden>
+      <summary>내 컴퓨터에서 돌려 보기 <span class="hint">Docker 필요 · 안 해도 괜찮아요</span></summary>
+      <p class="hint" id="local-hint"></p>
+      <div class="btns">
+        <button class="btn" id="btn-init" data-act="init">이 폴더 준비하기</button>
         <button class="btn" data-act="start">로컬 켜기</button>
         <button class="btn" data-act="stop">로컬 끄기</button>
         <button class="btn" data-act="status">상태 보기</button>
         <button class="btn link" data-act="stopclean">데이터까지 삭제</button>
-      </div></div>
-      <div class="row"><h2>전체 기능</h2><div class="btns">
-        <button class="btn" data-act="go" data-screen="all">41개 모두 보기</button>
-        <span class="hint">계정 · 버전 · DB · 마이그레이션 · 함수 · 비밀값 …</span>
-      </div></div>
-      <div class="row"><h2>도움</h2><div class="btns">
-        <button class="btn" data-act="go" data-screen="help">문제 해결</button>
-        <button class="btn" data-act="open" data-kind="guide">설명서</button>
-        <button class="btn" data-act="open" data-kind="supabase">Supabase 사이트</button>
-        <button class="btn danger" data-act="go" data-screen="uninstall">제거</button>
-      </div></div>
+      </div>
+    </details>
+    <div class="btns" id="row-manage" hidden>
+      <button class="btn" data-act="go" data-screen="install">설치 다시 하기</button>
+      <button class="btn danger" data-act="go" data-screen="uninstall">제거</button>
     </div>
     <p class="hint">(검은 창) 표시는 검은 창이 그 기능으로 바로 열려요. 끝나면 닫으면 돼요.</p>
   </section>
@@ -196,7 +210,11 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
   <section id="s-run" hidden>
     <div><h1 id="run-title" aria-live="polite"></h1><p class="sub" id="run-sub"></p></div>
     <div id="run-result"></div>
-    <pre id="log" tabindex="0" aria-label="진행 내용"></pre>
+    <details id="log-box" open>
+      <summary>영어 원문 (진행 내용)</summary>
+      <pre id="log" tabindex="0" aria-label="진행 내용"></pre>
+      <div class="btns"><button class="btn" data-act="copylog">원문 복사</button></div>
+    </details>
     <div class="btns">
       <button class="btn danger" id="run-stop" data-act="halt">중지</button>
       <button class="btn pri" id="run-next" data-act="next" hidden></button>
@@ -220,12 +238,12 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
   'use strict';
   var TOKEN = '__KIT_TOKEN__';
   var $ = function (id) { return document.getElementById(id); };
-  var info = null, docker = null, menu = [], screen = 'home', job = null, dlg = null, misses = 0, toastTimer = 0, linkRef = '', linkListed = false, pending = false, loadNo = 0;
+  var info = null, docker = null, menu = [], screen = 'home', job = null, dlg = null, misses = 0, toastTimer = 0, linkRef = '', linkListed = false, pending = false, loadNo = 0, localOpened = false;
 
   var TITLES = {
     install: ['설치하는 중이에요', '설치를 마쳤어요', '설치를 끝내지 못했어요'],
     uninstall: ['제거하는 중이에요', '제거를 마쳤어요', '제거를 끝내지 못했어요'],
-    init: ['새 프로젝트를 만들고 있어요', '새 프로젝트를 만들었어요', '새 프로젝트를 만들지 못했어요'],
+    init: ['이 폴더를 준비하고 있어요', '이 폴더를 준비했어요', '이 폴더를 준비하지 못했어요'],
     link: ['온라인 프로젝트에 연결하고 있어요', '연결했어요', '연결하지 못했어요'],
     start: ['로컬을 켜고 있어요', '로컬을 켰어요', '로컬을 켜지 못했어요'],
     stop: ['로컬을 끄고 있어요', '로컬을 껐어요', '로컬을 끄지 못했어요'],
@@ -243,6 +261,23 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
     32: '온라인의 비밀값이 삭제돼요.',
     39: '온라인의 도메인(주소) 설정이 바뀔 수 있어요.'
   };
+  // 온라인(인터넷 프로젝트)을 바꾸는 번호
+  var ONLINE = [12, 13, 24, 26, 31, 32, 39];
+  // 실패했을 때 원문에서 알아볼 수 있는 흔한 원인. 위에서부터 먼저 맞는 것을 씁니다.
+  var HELP = [
+    { re: /failed to connect to the docker API|Cannot connect to the Docker daemon|docker daemon is not running|error during connect|Docker Desktop is a prerequisite/i,
+      text: 'Docker Desktop이 꺼져 있거나 설치되지 않았어요. 내 컴퓨터에서 돌리는 기능에만 필요해요. 인터넷 프로젝트만 쓴다면 괜찮아요.', fix: { label: 'Docker 받기 페이지', act: 'open', kind: 'docker' } },
+    { re: /supabase init --force|config\.(toml|jsonc|json): The file exists/i,
+      text: '이 폴더는 이미 준비돼 있어요. 다시 할 필요 없어요. 영어 안내의 --force 는 설정을 덮어쓰니 쓰지 마세요.' },
+    { re: /Access token not provided|Invalid access token|Unauthorized/i,
+      text: '로그인이 안 됐거나 만료됐어요. 로그인을 다시 해 주세요.', fix: { label: '로그인 (검은 창)', act: 'menu', n: '1' } },
+    { re: /Cannot find project ref|Have you run supabase link|Not linked\./i,
+      text: '연결된 프로젝트가 없어요. 먼저 프로젝트를 연결해 주세요.', fix: { label: '프로젝트 연결', act: 'link' } },
+    { re: /password authentication failed|SUPABASE_DB_PASSWORD/i,
+      text: '데이터베이스 비밀번호가 맞지 않거나 필요해요. 검은 창에서 하면 물어봐요.' },
+    { re: /ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|getaddrinfo|fetch failed|context deadline exceeded/i,
+      text: '인터넷 연결을 확인한 뒤 다시 눌러 주세요.' }
+  ];
   var ERR = {
     busy: '다른 작업이 진행 중이에요. 끝난 뒤에 다시 눌러 주세요.',
     notinstalled: '먼저 [설치]를 해 주세요.',
@@ -278,32 +313,36 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
   }
 
   // ---------- home
+  function linked() { return info.linkedRef ? (info.linkedName || info.linkedRef) : ''; }
+
+  // 기본 길은 인터넷 프로젝트: 설치 -> 로그인 -> 연결. 내 컴퓨터(Docker)는 아래 접이식 칸.
   function nextStep() {
     if (!info.installed) { return { key: 0, label: '설치하기', note: '무엇을 설치하는지 먼저 보여 드려요.', title: '설치부터 시작해요' }; }
     if (!info.loggedIn) { return { key: 1, label: '로그인 하기 (검은 창)', note: '검은 창에서 Enter 한 번, 브라우저에 나온 확인 코드를 붙여 넣으면 끝이에요.', title: '이제 로그인할 차례예요' }; }
-    if (!info.project) { return { key: 2, label: '새 프로젝트 만들기', note: '이 폴더에 supabase 설정 폴더를 만들어요.', title: '프로젝트를 만들 차례예요' }; }
-    return { key: 3, label: '로컬 켜기', note: 'Docker가 꺼져 있으면 알아서 켜요. 처음에는 몇 분 걸려요.', title: '준비가 끝났어요. 로컬을 켜 보세요' };
+    if (!info.linkedRef) { return { key: 2, label: '내 프로젝트 연결하기', note: '목록에서 한 번 누르면 돼요. 아직 프로젝트가 없으면 만드는 곳을 알려 드려요.', title: '프로젝트를 연결할 차례예요' }; }
+    return { key: 3, label: '할 수 있는 일 보기', note: '데이터베이스, 함수, 비밀값을 여기서 다룰 수 있어요.', title: '준비가 끝났어요' };
   }
 
   function chip(label, state, text) {
-    return el('span', 'chip ' + (state === null ? '' : state ? 'ok' : 'no'), label + ' ' + text);
+    var c = el('span', 'chip ' + (state === null ? '' : state ? 'ok' : 'no'));
+    c.append(el('span', '', label + ' ' + text));
+    c.title = label + ' ' + text;
+    return c;
   }
 
   function render() {
     if (!info) { return; }
-    $('where').textContent = info.kitDir;
-    $('where').title = info.kitDir;
+    $('where').textContent = info.projectDir;
+    $('where').title = '작업 폴더: ' + info.projectDir;
     var step = nextStep();
     $('headline').textContent = step.title;
-    var chips = $('chips');
-    chips.replaceChildren(
+    $('chips').replaceChildren(
       chip('설치', info.installed, info.installed ? '됨 ' + info.version : '안 됨'),
       chip('로그인', info.loggedIn, info.loggedIn ? '됨' : '안 됨'),
-      chip('프로젝트', info.project, info.project ? '있음' : '없음'),
-      chip('Docker', docker, docker === null ? '확인 중' : docker ? '켜짐' : '꺼짐')
+      chip('연결된 프로젝트:', !!info.linkedRef, linked() || '아직 없음')
     );
-    var done = [info.installed, info.loggedIn, info.project, false];
-    $('path').replaceChildren.apply($('path'), ['설치', '로그인', '프로젝트', '로컬 켜기'].map(function (name, i) {
+    var done = [info.installed, info.loggedIn, !!info.linkedRef];
+    $('path').replaceChildren.apply($('path'), ['설치', '로그인', '프로젝트 연결'].map(function (name, i) {
       var li = el('li', done[i] ? 'done' : i === step.key ? 'now' : '');
       if (i === step.key) { li.setAttribute('aria-current', 'step'); }
       li.append(el('b', '', done[i] ? '✓' : String(i + 1)), el('span', '', name));
@@ -312,6 +351,15 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
     $('next').textContent = step.label;
     $('next').disabled = false;
     $('nextnote').textContent = step.note;
+    ['row-online', 'local-box', 'row-manage'].forEach(function (i) { $(i).hidden = !info.installed; });
+    $('home-sub').textContent = step.key === 3 ? '필요한 일을 골라 누르면 돼요.' : '파란 큰 버튼을 순서대로 누르면 돼요.';
+    $('btn-login').textContent = info.loggedIn ? '다시 로그인 (검은 창)' : '로그인 (검은 창)';
+    $('btn-link').textContent = info.linkedRef ? '다른 프로젝트 연결' : '프로젝트 연결';
+    // 이미 이 폴더에서 로컬을 쓰던 사람은 접힌 칸을 처음부터 펴 둡니다(한 번 더 누르지 않게).
+    if (info.project && !localOpened) { $('local-box').open = true; localOpened = true; }
+    $('local-hint').textContent = 'Docker: ' + (docker === null ? '확인 중' : docker ? '켜짐' : '꺼짐. [로컬 켜기]를 누르면 알아서 켜요.');
+    $('btn-init').disabled = info.project;
+    $('btn-init').textContent = info.project ? '폴더 준비됨' : '이 폴더 준비하기';
     $('inst-sub').textContent = info.installed
       ? '이미 설치되어 있어요 (' + info.version + '). 다시 실행해도 괜찮아요.'
       : '아래 세 가지를 차례로 확인하고, 없는 것만 설치해요.';
@@ -365,8 +413,8 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
     var row = el('div', 'check-row');
     var what = el('div', 'what');
     what.append(el('b', '', name), el('div', 'hint', text));
-    row.append(el('span', 'chip ' + (ok === null ? '' : ok ? 'ok' : 'no'), ok === null ? '확인 중' : ok ? '정상' : '확인 필요'), what);
-    if (ok === false && button) {
+    row.append(el('span', 'chip ' + (ok === true ? 'ok' : ok === false ? 'no' : ''), ok === null ? '확인 중' : ok === 'opt' ? '선택' : ok ? '정상' : '확인 필요'), what);
+    if ((ok === false || ok === 'opt') && button) {
       var b = el('button', 'btn', button.label);
       Object.keys(button.data).forEach(function (k) { b.dataset[k] = button.data[k]; });
       row.append(b);
@@ -379,8 +427,9 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
       diagRow('Scoop', info.scoop, info.scoop ? '설치 도우미가 있어요.' : '설치를 하면 함께 깔려요.', { label: '설치하러 가기', data: { act: 'go', screen: 'install' } }),
       diagRow('Supabase CLI', info.installed, info.installed ? '버전 ' + info.version : '아직 설치되지 않았어요.', { label: '설치하러 가기', data: { act: 'go', screen: 'install' } }),
       diagRow('로그인', info.loggedIn, info.loggedIn ? '로그인되어 있어요.' : '온라인 기능을 쓰려면 로그인이 필요해요.', { label: '로그인 (검은 창)', data: { act: 'menu', n: '1' } }),
-      diagRow('Docker', docker, docker === null ? '확인하는 데 몇 초 걸려요.' : docker ? '켜져 있어요.' : '꺼져 있어요. [로컬 켜기]를 누르면 알아서 켜요. 설치하지 않았다면 받기 페이지에서 설치해 주세요.', { label: '받기 페이지 열기', data: { act: 'open', kind: 'docker' } }),
-      diagRow('프로젝트', info.project, info.project ? '이 폴더에 supabase 설정이 있어요.' : '아직 없어요.', { label: '새 프로젝트', data: { act: 'init' } })
+      diagRow('프로젝트 연결', !!info.linkedRef, info.linkedRef ? linked() + ' 에 연결되어 있어요.' : '아직 연결된 프로젝트가 없어요.', { label: '프로젝트 연결', data: { act: 'link' } }),
+      diagRow('Docker', docker === false ? 'opt' : docker, docker === null ? '확인하는 데 몇 초 걸려요.' : docker ? '켜져 있어요.' : '꺼져 있어요. 내 컴퓨터에서 돌릴 때만 필요해요.', { label: '받기 페이지 열기', data: { act: 'open', kind: 'docker' } }),
+      diagRow('이 폴더 설정', info.project ? true : 'opt', info.project ? 'supabase 설정이 있어요: ' + info.projectDir : '없어요. 내 컴퓨터에서 돌릴 때만 필요해요.', { label: '이 폴더 준비하기', data: { act: 'init' } })
     );
   }
 
@@ -394,6 +443,8 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
     $('dlg-input').setAttribute('aria-label', o.title);
     $('dlg-err').hidden = true;
     $('dlg-yes').textContent = o.yes || '확인';
+    $('dlg-yes').disabled = false;
+    $('dlg-yes').hidden = false;
     $('dlg-yes').className = 'btn ' + (o.danger ? 'danger' : 'pri');
     dlg = o;
     $('dlg').showModal();
@@ -452,7 +503,7 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
     $('run-title').replaceChildren(el('span', 'spin'), 'Docker를 켜고 있어요');
     $('run-sub').textContent = '켜지면 이어서 진행해요. 처음 실행이라면 Docker 창의 안내를 확인해 주세요.';
     $('run-result').replaceChildren();
-    $('log').hidden = true;
+    $('log-box').hidden = true;
     $('run-stop').hidden = false;
     ['run-next', 'run-menu7', 'run-home'].forEach(function (i) { $(i).hidden = true; });
     show('run');
@@ -512,7 +563,8 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
   function follow(act) {
     job = { act: act, off: 0, text: '', stopped: false };
     $('log').textContent = '';
-    $('log').hidden = false;
+    $('log-box').hidden = false;
+    $('log-box').open = true;
     $('run-title').replaceChildren(el('span', 'spin'), TITLES[act][0]);
     $('run-sub').textContent = '창을 닫아도 작업은 끝까지 진행돼요.';
     $('run-result').replaceChildren();
@@ -547,7 +599,7 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
     else if (ok) { note('ok', '성공했어요.'); }
     else if (act === 'uninstall' && rc === 3) { note('warn', '로컬 DB 데이터를 지우지 못해 제거를 멈췄어요. Docker Desktop을 켠 뒤 다시 하거나, [로컬 DB 데이터 삭제]를 빼고 제거해 주세요.'); }
     else if (act === 'uninstall' && rc === 2) { note('warn', 'Supabase CLI가 아직 남아 있어요. 다른 방법(npm 등)으로 설치한 경우 직접 지워야 해요.'); }
-    else { note('bad', '아래 진행 내용의 마지막 부분을 확인해 주세요.'); }
+    else { explain(mine.text); }
     if (mine.text.indexOf('[KIT:CONFIG_LEFT]') >= 0) { note('warn', '설정 폴더를 다 지우지 못했어요. 로그인 정보가 남아 있을 수 있으니 아래 내용의 폴더를 직접 지워 주세요.'); }
     if (mine.text.indexOf('[KIT:DATA_SKIPPED]') >= 0) { note('warn', 'Supabase CLI를 찾지 못해 로컬 DB 데이터는 지우지 못했어요.'); }
     if (mine.text.indexOf('[KIT:LOGOUT_FAILED]') >= 0) { note('warn', '로그아웃하지 못했어요. 로그인 정보가 남아 있을 수 있어요. 윈도우 자격 증명 관리자에서 supabase 항목을 확인해 주세요.'); }
@@ -561,6 +613,64 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
     });
   }
 
+  function explain(text) {
+    var h = HELP.filter(function (x) { return x.re.test(text); })[0];
+    if (!h) { note('bad', '아래 영어 원문의 마지막 부분을 확인해 주세요. [원문 복사]를 눌러 도와줄 사람이나 AI에게 보여 줘도 돼요.'); return; }
+    note('bad', h.text);
+    if (h.fix) {
+      var b = el('button', 'btn pri', h.fix.label);
+      ['act', 'n', 'kind'].forEach(function (k) { if (h.fix[k]) { b.dataset[k] = h.fix[k]; } });
+      var box = el('div', 'btns');
+      box.append(b);
+      $('run-result').append(box);
+    }
+    $('log-box').open = false;
+  }
+
+  // ---------- 위험한 작업 확인: 어디에 하는지, 무엇이 올라가는지 보여 줍니다.
+  function riskLines(n) {
+    var lines = [RISK[n] || '되돌릴 수 없는 작업이 있어요.'];
+    if (ONLINE.indexOf(n) < 0) { lines.push('대상: 내 컴퓨터 · ' + info.projectDir); }
+    else { lines.push(linked() ? '대상: ' + linked() + ' (인터넷 프로젝트)' : '연결된 프로젝트를 찾지 못했어요. 먼저 [프로젝트 연결]을 권해요.'); }
+    return lines;
+  }
+  function confirmRisk(n, name) {
+    var o = { title: n + '. ' + name, body: riskLines(n).concat('진행할까요?').join('\n'), yes: '진행', danger: true, ok: function () { openMenu(n, true); } };
+    ask(o);
+    // 올리기(13)는 목록을 보기 전에는 누를 수 없게 합니다.
+    if (n === 13) { $('dlg-yes').disabled = true; }
+    var mine = function () { return dlg === o && $('dlg').open; };
+    // 검은 창에서 방금 연결했을 수 있으니 다시 읽고 대상을 고쳐 씁니다.
+    refresh().then(function () {
+      if (!mine()) { return; }
+      var online = ONLINE.indexOf(n) >= 0 && linked();
+      if (online) { $('dlg-yes').textContent = '"' + linked() + '"에 진행'; }
+      if (n === 13 && online) { previewPush(o); return; }
+      $('dlg-yes').disabled = false;
+      $('dlg-body').textContent = riskLines(n).concat('진행할까요?').join('\n');
+    }).catch(function () { if (mine()) { $('dlg-yes').disabled = false; } });
+  }
+  function previewPush(o) {
+    var say = function (more) { $('dlg-body').textContent = riskLines(13).concat(more).join('\n'); };
+    $('dlg-yes').disabled = true;
+    say(['올릴 목록을 확인하는 중이에요...']);
+    var still = function () { return dlg === o && $('dlg').open; };
+    var unknown = function (detail) {
+      say(['미리 보기를 가져오지 못했어요.', detail || '', '그래도 진행하면 검은 창에서 실행해요.']);
+      $('dlg-yes').disabled = false;
+      $('dlg-yes').textContent = '그래도 진행';
+    };
+    api('/api/push-preview').then(function (r) {
+      if (!still()) { return; }
+      var d = r.data;
+      if (r.code !== 200) { unknown(d.err === 'busy' ? ERR.busy : d.detail); return; }
+      if (d.upToDate) { say(['올릴 새 변경이 없어요. 아무것도 하지 않아도 돼요.']); $('dlg-yes').hidden = true; return; }
+      var files = [].concat(d.files);
+      say(['올릴 파일 ' + files.length + '개:'].concat(files.slice(0, 8).map(function (f) { return '  · ' + f; }), files.length > 8 ? ['그 밖 ' + (files.length - 8) + '개'] : [], '검은 창에서 한 번 더 물어보면 Y 를 누르세요.', '진행할까요?'));
+      $('dlg-yes').disabled = false;
+    }).catch(function () { if (still()) { unknown(''); } });
+  }
+
   // ---------- actions
   function openMenu(n, confirmed) {
     if (!info.installed) { toast(ERR.notinstalled); return; }
@@ -572,15 +682,13 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
     go: function (b) { job = null; show(b.dataset.screen); refresh(); },
     next: function () {
       var key = nextStep().key;
-      if (key === 0) { show('install'); } else if (key === 1) { openMenu(1, false); } else if (key === 2) { actions.init(); } else { actions.start(); }
+      if (key === 0) { show('install'); } else if (key === 1) { openMenu(1, false); } else if (key === 2) { actions.link(); } else { job = null; show('all'); }
     },
     menu: function (b) {
       var n = Number(b.dataset.n);
       var item = menu.filter(function (m) { return m.n === n; })[0];
       if (!info.installed) { toast(ERR.notinstalled); return; }
-      if (item && item.risk) {
-        ask({ title: n + '. ' + item.name, body: (RISK[n] || '되돌릴 수 없는 작업이 있어요.') + ' 진행할까요?', yes: '진행', danger: true, ok: function () { openMenu(n, true); } });
-      } else { openMenu(n, false); }
+      if (item && item.risk) { confirmRisk(n, item.name); } else { openMenu(n, false); }
     },
     init: function () { run('init'); },
     link: function () {
@@ -618,6 +726,11 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
       if (job && job.waiting) { job = null; show('home'); refresh(); return; }
       if (job) { job.stopped = true; }
       api('/api/stop', {});
+    },
+    copylog: function () {
+      var done = function () { toast('복사했어요. 비밀번호나 키가 보이면 지우고 보내 주세요.'); };
+      var no = function () { toast('복사하지 못했어요. 글자를 드래그해서 복사해 주세요.'); };
+      if (navigator.clipboard) { navigator.clipboard.writeText(job ? job.text : $('log').textContent).then(done, no); } else { no(); }
     },
     open: function (b) {
       api('/api/open', { kind: b.dataset.kind }).then(function (r) { if (r.code !== 200) { toast('열 파일을 찾지 못했어요.'); } });

@@ -50,6 +50,17 @@ public class Fake {
         return 0;
       }
       if (all == "--version") { Console.WriteLine("3.4.0"); return 0; }
+      string here = Path.GetDirectoryName(me);
+      string modeFile = Path.Combine(here, "push-mode.txt");
+      if (all == "db push --remote --dry-run") {
+        string mode = File.Exists(modeFile) ? File.ReadAllText(modeFile).Trim() : "list";
+        Console.Error.WriteLine("DRY RUN: migrations will *not* be pushed to the database.");
+        if (mode == "fail") { Console.Error.WriteLine("fake: could not connect"); return 1; }
+        if (mode == "uptodate") { Console.Error.WriteLine("Remote database is up to date."); return 0; }
+        Console.Error.WriteLine("Would push these migrations:");
+        Console.Error.WriteLine(" * 20260101000000_add_orders.sql");
+        return 0;
+      }
       if (all.StartsWith("link") && Env("FAKE_READ") == "1") return Console.ReadLine() == null ? 1 : 0;
       if (all == "start" && Env("FAKE_SLEEP") == "1") { Console.WriteLine("starting"); Thread.Sleep(30000); }
       Console.WriteLine("fake supabase " + all);

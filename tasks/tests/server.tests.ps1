@@ -134,6 +134,27 @@ try {
     Assert ((Api $srv POST '/api/menu' @{n = 7; ref = $ref }).code -eq 200) 'menu 7 with ref'
     for ($i = 0; $i -lt 75 -and @(Calls) -notmatch "link --project-ref $ref"; $i++) { Start-Sleep -Milliseconds 200 }
 
+    # --- what the home screen knows about the online project
+    $temp = "$($sb.kit)\supabase\.temp"
+    [IO.Directory]::CreateDirectory($temp) | Out-Null
+    [IO.File]::WriteAllText("$temp\project-ref", $ref)
+    [IO.File]::WriteAllText("$temp\linked-project.json", "{""ref"":""$ref"",""name"":""shop""}")
+    $i = (Api $srv GET '/api/info').json
+    Assert ($i.linkedRef -eq $ref -and $i.linkedName -eq 'shop' -and $i.projectDir -eq $sb.kit) 'info says which project is linked'
+
+    # --- preview before pushing: dry run only
+    $before = @(Calls | Where-Object { $_ -like 'supabase db push*' }).Count
+    $pv = Api $srv GET '/api/push-preview'
+    Assert ($pv.code -eq 200 -and @($pv.json.files).Count -eq 1 -and $pv.json.files[0] -eq '20260101000000_add_orders.sql') "preview lists files ($($pv.code) $($pv.text))"
+    $new = @(Calls | Where-Object { $_ -like 'supabase db push*' } | Select-Object -Skip $before)
+    Assert ($new.Count -eq 1 -and $new[0] -eq 'supabase db push --remote --dry-run') "preview never really pushes: $($new -join ',')"
+    Set-Content -LiteralPath "$($sb.fakes)\push-mode.txt" 'uptodate'
+    Assert ((Api $srv GET '/api/push-preview').json.upToDate -eq $true) 'preview: up to date'
+    Set-Content -LiteralPath "$($sb.fakes)\push-mode.txt" 'fail'
+    $pv = Api $srv GET '/api/push-preview'
+    Assert ($pv.code -eq 502 -and $pv.json.err -eq 'preview' -and $pv.json.detail -match 'could not connect') 'preview failure is reported with the message'
+    Remove-Item -LiteralPath "$($sb.fakes)\push-mode.txt", "$($sb.kit)\supabase" -Recurse -Force
+
     # --- another window can stop a job whose window was closed
     Assert ((Api $srv POST '/api/run' @{act = 'start' }).code -eq 200) 'start again'
     $srv4 = Start-Server "$($sb.base)\work4"
