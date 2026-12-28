@@ -202,8 +202,9 @@ echo.
 echo   NOT removed (안 지운 것):
 echo     - Scoop, Git, Docker, your project files (내 프로젝트 파일)
 echo.
-echo   To also remove Docker images (도커 이미지까지 지우려면):
-echo     docker system prune -a
+echo   Docker images are kept. 도커 이미지는 남겨 둡니다.
+echo     지우려면 Docker Desktop ^> Images 에서 이름에 supabase 가 들어간 것만 지우세요.
+echo     (한꺼번에 지우는 명령은 다른 작업의 것까지 지우니 쓰지 마세요.)
 echo.
 if not defined KIT_GUI goto :KIT_END
 where supabase >nul 2>&1

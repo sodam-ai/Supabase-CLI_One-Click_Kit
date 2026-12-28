@@ -104,9 +104,11 @@ try {
     Start-Sleep -Milliseconds 500
     Assert ((Api $srv GET '/api/log?from=0').json.running) 'start is running'
     Assert ((Api $srv POST '/api/run' @{act = 'status' }).json.err -eq 'busy') 'second job refused'
+    Assert ((Api $srv POST '/api/menu' @{n = 27 }).json.err -eq 'busy') 'no black window while a job runs'
     $srv2 = Start-Server "$($sb.base)\work2"
     $x = Api $srv2 POST '/api/run' @{act = 'status' }
     Assert ($x.code -eq 409 -and $x.json.err -eq 'busy') 'second window cannot start a job'
+    Assert ((Api $srv2 POST '/api/menu' @{n = 27 }).json.err -eq 'busy') 'second window cannot open a black window either'
     Api $srv POST '/api/stop' | Out-Null
     $r = Wait-Run $srv 6
     Assert ($null -ne $r.rc) 'stop ends the job'

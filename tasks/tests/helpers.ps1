@@ -40,6 +40,7 @@ public class Fake {
     if (name == "docker") return (Env("FAKE_DOCKER") == "off" && !File.Exists(Env("FAKE_DOCKER_UP"))) ? 1 : 0;
     if (name == "docker desktop") { File.WriteAllText(Env("FAKE_DOCKER_UP"), "1"); return 0; }
     if (name == "supabase") {
+      if (Env("FAKE_FAIL") != "" && all.StartsWith(Env("FAKE_FAIL"))) return 1;
       if (all.StartsWith("stop") && Env("FAKE_STOPFAIL") == "1") return 1;
       if (all.StartsWith("logout") && Env("FAKE_LOGOUTFAIL") == "1") { Console.Error.WriteLine("fake: could not delete the token"); return 1; }
       if (all == "projects list --output-format json") {

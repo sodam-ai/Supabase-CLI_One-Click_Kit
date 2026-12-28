@@ -60,7 +60,9 @@ function Compare-Classic($bat, $stdin, $name) {
     Assert ((@($a.calls) -join '|') -eq (@($b.calls) -join '|')) "$name same commands: [$($a.calls -join '|')] vs [$($b.calls -join '|')]"
     # one intentional addition since v1.1.0: the uninstall list now names the local DB data
     $now = [regex]::Replace($b.out, '(?m)^.*- Local DB data of the project in this folder.*\r?\n', '')
-    Assert ($a.out.Replace($old.base, '<b>') -eq $now.Replace($new.base, '<b>')) "$name same screen"
+    $was = [regex]::Replace($a.out, '(?m)^  To also remove Docker images[^\r\n]*\r?\n    docker system prune -a\r?\n', "<docker-advice>`r`n")
+    $now = [regex]::Replace($now, '(?m)^  Docker images are kept\.[^\r\n]*\r?\n(    [^\r\n]*\r?\n){2}', "<docker-advice>`r`n")
+    Assert ($was.Replace($old.base, '<b>') -eq $now.Replace($new.base, '<b>')) "$name same screen"
 }
 Compare-Classic 'RUN.bat' "7`r`nabcdefghijklmnopqrst`r`n`r`n0`r`n0`r`n0`r`n" 'menu 7 link'
 Compare-Classic 'UNINSTALL.bat' "Y`r`nN`r`nN`r`n`r`n" 'uninstall'
@@ -193,5 +195,44 @@ $s = Sent 41 @('secrets set "A=two words" B=%x%', 'Y')
 Assert ($s.sent -eq '[secrets][set][A=two words][B=%x%]') "custom command keeps the typed quoting (got $($s.sent))"
 $s = Sent 26 @('my-func', 'Y')
 Assert ($s.sent -eq '[functions][delete][my-func]') "normal function name unchanged (got $($s.sent))"
+
+
+# ---- stage 0: advice that can hurt other work is gone
+$sb = New-KitSandbox
+$r = Invoke-Bat2 $sb 'UNINSTALL.bat' '' (With $gui @{ KIT_UN_DATA = '0' })
+Assert ($r.out -notmatch 'system prune') 'uninstall never suggests docker system prune'
+Assert ($r.out -match 'Docker Desktop') 'uninstall says where to remove only the supabase images'
+Assert (-not ([IO.File]::ReadAllText("$script:KitRoot\lib\start.ps1") -match '백신 잠깐 끄')) 'never tells people to switch antivirus off'
+
+# ---- stage 0: typed command (41) is checked without being run by the check itself
+$sb = New-KitSandbox
+Assert-Isolated $sb
+$s = Sent 41 @('projects list & supabase db reset', 'N')
+Assert ($s.sent -eq '') "nothing typed runs before the person says yes (ran: $($s.sent))"
+foreach ($c in 'storage rm ss:///a/b', 'stop --no-backup', 'migration repair 1', 'sso remove x', 'db query "drop table t"', 'DB RESET', 'secrets set A=1', 'migration squash', 'migration down') {
+    $s = Sent 41 @($c, 'N')
+    Assert ($s.sent -eq '' -and $s.out -match 'DANGER') "asks before: $c (got $($s.sent))"
+}
+foreach ($c in 'projects list', 'storage ls ss:///forms', 'inspect db bloat') {
+    $s = Sent 41 @($c)
+    Assert ($s.sent -ne '' -and $s.out -notmatch 'DANGER') "no question for: $c"
+}
+
+# ---- stage 0: the one-job black window says what really happened
+$sb = New-KitSandbox
+Assert-Isolated $sb
+$win = @{ KIT_CLASSIC = '1'; KIT_FROM_START = '1' }
+$r = Invoke-Bat2 $sb 'RUN.bat' '--menu 27 --one' $win
+Assert ($r.out -match '끝났어요' -and $r.out -notmatch '실패했어요|실행하지 않') 'success says done'
+$r = Invoke-Bat2 $sb 'RUN.bat' '--menu 27 --one' (With $win @{ FAKE_FAIL = 'projects' })
+Assert ($r.out -match '실패했어요' -and $r.out -notmatch '끝났어요') 'failure says failed'
+$r = Invoke-Bat2 $sb 'RUN.bat' '--menu 2 --one' (With $win @{ FAKE_LOGOUTFAIL = '1' })
+Assert ($r.out -match '실패했어요') 'failed logout says failed'
+$r = Invoke-Bat2 $sb 'RUN.bat' '--menu 13 --one' $win "N`r`n"
+Assert ($r.out -match '실행하지 않' -and $r.out -notmatch '끝났어요') 'cancel says nothing ran'
+$r = Invoke-Bat2 $sb 'RUN.bat' '--menu 18 --one' $win "`r`n"
+Assert ($r.out -match '실행하지 않') 'empty input says nothing ran'
+$r = Invoke-Bat2 $sb 'RUN.bat' '--menu 10 --one' (With $win @{ FAKE_STOPFAIL = '1' }) "1`r`n"
+Assert ($r.out -match '실패했어요') 'a failed stop says failed'
 
 Complete-Tests

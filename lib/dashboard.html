@@ -117,7 +117,7 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
     <div class="panel">
       <div class="row"><h2>시작</h2><div class="btns">
         <button class="btn" data-act="go" data-screen="install">설치</button>
-        <button class="btn" data-act="menu" data-n="1">로그인 ⧉</button>
+        <button class="btn" data-act="menu" data-n="1">로그인 (검은 창)</button>
         <button class="btn" data-act="init">새 프로젝트</button>
         <button class="btn" data-act="link">온라인 연결</button>
       </div></div>
@@ -138,7 +138,7 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
         <button class="btn danger" data-act="go" data-screen="uninstall">제거</button>
       </div></div>
     </div>
-    <p class="hint">⧉ 표시는 검은 창이 그 기능으로 바로 열려요. 끝나면 닫으면 돼요.</p>
+    <p class="hint">(검은 창) 표시는 검은 창이 그 기능으로 바로 열려요. 끝나면 닫으면 돼요.</p>
   </section>
 
   <section id="s-install" hidden>
@@ -174,7 +174,7 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
     <div><h1>연결할 프로젝트 고르기</h1><p class="sub" id="link-sub" aria-live="polite"></p></div>
     <div class="grid" id="link-list"></div>
     <div class="btns">
-      <button class="btn pri" id="link-login" data-act="menu" data-n="1" hidden>로그인 ⧉</button>
+      <button class="btn pri" id="link-login" data-act="menu" data-n="1" hidden>로그인 (검은 창)</button>
       <button class="btn pri" id="link-site" data-act="open" data-kind="supabase" hidden>Supabase 사이트</button>
       <button class="btn" id="link-again" data-act="reload" hidden>다시 불러오기</button>
       <button class="btn" id="link-typed" data-act="linktyped" hidden>ID 직접 입력</button>
@@ -200,7 +200,7 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
     <div class="btns">
       <button class="btn danger" id="run-stop" data-act="halt">중지</button>
       <button class="btn pri" id="run-next" data-act="next" hidden></button>
-      <button class="btn" id="run-menu7" data-act="menu" data-n="7" hidden>검은 창에서 연결하기 ⧉</button>
+      <button class="btn" id="run-menu7" data-act="menu" data-n="7" hidden>검은 창에서 연결하기</button>
       <button class="btn" id="run-home" data-act="go" data-screen="home" hidden>처음 화면</button>
     </div>
   </section>
@@ -280,7 +280,7 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
   // ---------- home
   function nextStep() {
     if (!info.installed) { return { key: 0, label: '설치하기', note: '무엇을 설치하는지 먼저 보여 드려요.', title: '설치부터 시작해요' }; }
-    if (!info.loggedIn) { return { key: 1, label: '로그인 하기 ⧉', note: '검은 창에서 Enter 한 번, 브라우저에 나온 확인 코드를 붙여 넣으면 끝이에요.', title: '이제 로그인할 차례예요' }; }
+    if (!info.loggedIn) { return { key: 1, label: '로그인 하기 (검은 창)', note: '검은 창에서 Enter 한 번, 브라우저에 나온 확인 코드를 붙여 넣으면 끝이에요.', title: '이제 로그인할 차례예요' }; }
     if (!info.project) { return { key: 2, label: '새 프로젝트 만들기', note: '이 폴더에 supabase 설정 폴더를 만들어요.', title: '프로젝트를 만들 차례예요' }; }
     return { key: 3, label: '로컬 켜기', note: 'Docker가 꺼져 있으면 알아서 켜요. 처음에는 몇 분 걸려요.', title: '준비가 끝났어요. 로컬을 켜 보세요' };
   }
@@ -353,7 +353,7 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
         b.dataset.n = m.n;
         b.append(el('span', 'n', String(m.n)), el('span', 't', m.name));
         if (m.risk) { b.append(el('span', 'tag', '주의')); }
-        b.append(el('span', m.screen ? 'tag win' : 'hint', m.screen ? '이 창' : '⧉'));
+        b.append(el('span', m.screen ? 'tag win' : 'hint', m.screen ? '이 창' : '검은 창'));
         grid.append(b);
       });
       box.append(head, grid);
@@ -378,7 +378,7 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
     $('diag').replaceChildren(
       diagRow('Scoop', info.scoop, info.scoop ? '설치 도우미가 있어요.' : '설치를 하면 함께 깔려요.', { label: '설치하러 가기', data: { act: 'go', screen: 'install' } }),
       diagRow('Supabase CLI', info.installed, info.installed ? '버전 ' + info.version : '아직 설치되지 않았어요.', { label: '설치하러 가기', data: { act: 'go', screen: 'install' } }),
-      diagRow('로그인', info.loggedIn, info.loggedIn ? '로그인되어 있어요.' : '온라인 기능을 쓰려면 로그인이 필요해요.', { label: '로그인 ⧉', data: { act: 'menu', n: '1' } }),
+      diagRow('로그인', info.loggedIn, info.loggedIn ? '로그인되어 있어요.' : '온라인 기능을 쓰려면 로그인이 필요해요.', { label: '로그인 (검은 창)', data: { act: 'menu', n: '1' } }),
       diagRow('Docker', docker, docker === null ? '확인하는 데 몇 초 걸려요.' : docker ? '켜져 있어요.' : '꺼져 있어요. [로컬 켜기]를 누르면 알아서 켜요. 설치하지 않았다면 받기 페이지에서 설치해 주세요.', { label: '받기 페이지 열기', data: { act: 'open', kind: 'docker' } }),
       diagRow('프로젝트', info.project, info.project ? '이 폴더에 supabase 설정이 있어요.' : '아직 없어요.', { label: '새 프로젝트', data: { act: 'init' } })
     );
@@ -565,7 +565,7 @@ dialog input[type=text]{width:100%;margin-top:12px;padding:10px 12px;border:1px 
   function openMenu(n, confirmed) {
     if (!info.installed) { toast(ERR.notinstalled); return; }
     api('/api/menu', { n: n, confirm: confirmed, ref: n === 7 ? linkRef : '' }).then(function (r) {
-      toast(r.code === 200 ? '검은 창을 열었어요. 거기서 이어서 하세요.' : '검은 창을 열지 못했어요.');
+      toast(r.code === 200 ? '검은 창을 열었어요. 거기서 이어서 하세요.' : r.data.err === 'busy' ? ERR.busy : '검은 창을 열지 못했어요.');
     });
   }
   var actions = {

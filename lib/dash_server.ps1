@@ -81,6 +81,15 @@ function Stop-Tree($p) {
     }
 }
 
+# 다른 창까지 포함해, 지금 창 안에서 돌고 있는 작업이 없는지 확인합니다.
+function Test-KitJobFree {
+    if (Test-ChildRunning) { return $false }
+    try { if (-not $script:mutex.WaitOne(0)) { return $false } }
+    catch [Threading.AbandonedMutexException] {}
+    $script:mutex.ReleaseMutex()
+    return $true
+}
+
 # 작업을 가진 서버만 신호를 확인합니다.
 function Watch-Stop {
     if ((Test-ChildRunning) -and $script:stopEvent.WaitOne(0)) { Stop-Tree $script:child }
@@ -218,6 +227,7 @@ function Handle-Api($ctx, [string]$path, $req) {
                 if ([string]$body.ref -cnotmatch '^[a-z]{20}\z') { Send-Json $ctx @{ err = 'ref' } 400; return }
                 $extra += ' --ref ' + [string]$body.ref
             }
+            if (-not (Test-KitJobFree)) { Send-Json $ctx @{ err = 'busy' } 409; return }
             $env:Path = Get-FreshPath
             Start-Process -FilePath $env:ComSpec -ArgumentList ('/d /k ""' + (Join-Path $kit 'RUN.bat') + '" --menu ' + $n + $extra + '"') -WorkingDirectory $env:SystemRoot
             Send-Json $ctx @{ ok = $true }; return

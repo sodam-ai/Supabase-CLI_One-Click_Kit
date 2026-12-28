@@ -123,7 +123,7 @@ function Show-Diagnosis {
         Write-Host '   [자주 나오는 문제 -> 해결법]' -ForegroundColor Cyan
         Write-Host '    · 파란 경고(SmartScreen)      -> "추가 정보" -> "실행" 클릭' -ForegroundColor Gray
         Write-Host '    · supabase 를 못 찾는다고 함  -> 이 창 닫고 시작하기.bat 다시 실행 (아래 [3])' -ForegroundColor Gray
-        Write-Host '    · 설치가 자꾸 실패            -> 백신 잠깐 끄고/인터넷(와이파이) 확인 후 [1] 다시' -ForegroundColor Gray
+        Write-Host '    · 설치가 자꾸 실패            -> 인터넷(와이파이) 확인 후 [1] 다시. 백신 알림이 뜨면 끄지 말고 내용을 확인' -ForegroundColor Gray
         Write-Host '    · Cannot connect to Docker..  -> Docker Desktop 켜고 초록불 뜬 뒤 다시 (로컬개발만)' -ForegroundColor Gray
         Write-Host '    · 로그인 안 됨/만료           -> 메인 메뉴 [2] 로그인 다시' -ForegroundColor Gray
         Write-Host '    · not linked / 프로젝트 미연결 -> 메인 메뉴 [4] 프로젝트 연결 먼저' -ForegroundColor Gray
@@ -308,9 +308,9 @@ while ($true) {
             if (-not $installed) { Show-NeedInstall; break }
             Write-Host '  [2] 로그인 - 내 Supabase 계정에 연결합니다.' -ForegroundColor Cyan
             Write-Host ''
-            Write-Host '  - 잠시 후 인터넷 브라우저가 열리거나, 화면 안내에 따라'
-            Write-Host '    토큰(token: 비밀 출입증)을 붙여넣게 됩니다.'
-            Write-Host '  - 토큰은 화면을 공유 중일 때 남에게 보이지 않게 주의하세요.' -ForegroundColor Yellow
+            Write-Host '  - Enter 를 누르면 인터넷 브라우저가 열립니다.'
+            Write-Host '  - 브라우저에 나온 확인 코드를 복사해 이 창에 붙여 넣고 Enter 를 누르세요.'
+            Write-Host '  - 확인 코드는 화면을 공유 중일 때 남에게 보이지 않게 주의하세요.' -ForegroundColor Yellow
             Write-Host ''
             Write-Host '  * 브라우저가 안 열리면: 화면에 나온 주소(https://...)를 복사해'
             Write-Host '    브라우저 주소창에 직접 붙여넣으세요. (자세한 건 왕초보가이드.md 2번)' -ForegroundColor DarkGray
