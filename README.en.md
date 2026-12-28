@@ -339,7 +339,7 @@ Items tagged **주의** (caution) go through a confirmation dialog.
 
 ![Confirmation dialog for item 13 with the target project name, two files to upload, and cancel and proceed buttons (example values).](docs/images/09-confirm.png)
 
-> ⚠️ **The black-window menu behaves differently.** The kit asks again only for item 2 (log out), 6 (prepare folder), 13, 14, 26, the data delete in item 10, and, in item 41, commands that look hard to undo (`delete`, `reset`, `unlink`, `destroy`, `push`, `deploy`, `unset`, `remove`, `squash`, `repair`, `truncate`, `activate`, `--no-backup`, `rm`, `down`, `drop`, `query`, `secrets set`).
+> ⚠️ **The black-window menu behaves differently.** The kit asks again only for item 2 (log out), 6 (prepare folder), 13, 14, 21, 26, the data delete in item 10, and, in item 41, commands that look hard to undo (`delete`, `reset`, `unlink`, `destroy`, `push`, `deploy`, `unset`, `remove`, `squash`, `repair`, `truncate`, `activate`, `--no-backup`, `rm`, `down`, `drop`, `query`, `secrets set`).
 > **Items 12, 21, 24, 31, 32 and 39 run without the kit's confirmation once you enter the number and values** (the CLI may still ask).
 > **Item 35 (upload to storage) asks for no confirmation in either the window or the black window.**
 

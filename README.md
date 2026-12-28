@@ -339,7 +339,7 @@ setx SUPABASE_TELEMETRY_DISABLED 1
 
 ![13번을 눌렀을 때의 확인창. 대상 프로젝트 이름, 올릴 파일 두 개, 취소와 진행 버튼이 있다(예시 값).](docs/images/09-confirm.png)
 
-> ⚠️ **검은 창 메뉴를 직접 쓸 때는 다릅니다.** 키트가 다시 묻는 것은 2번(로그아웃), 6번(폴더 준비), 13번, 14번, 26번, 10번의 데이터 삭제, 그리고 41번에서 되돌리기 어려워 보이는 명령(`delete`, `reset`, `unlink`, `destroy`, `push`, `deploy`, `unset`, `remove`, `squash`, `repair`, `truncate`, `activate`, `--no-backup`, `rm`, `down`, `drop`, `query`, `secrets set`)뿐입니다.
+> ⚠️ **검은 창 메뉴를 직접 쓸 때는 다릅니다.** 키트가 다시 묻는 것은 2번(로그아웃), 6번(폴더 준비), 13번, 14번, 21번, 26번, 10번의 데이터 삭제, 그리고 41번에서 되돌리기 어려워 보이는 명령(`delete`, `reset`, `unlink`, `destroy`, `push`, `deploy`, `unset`, `remove`, `squash`, `repair`, `truncate`, `activate`, `--no-backup`, `rm`, `down`, `drop`, `query`, `secrets set`)뿐입니다.
 > **12, 21, 24, 31, 32, 39번은 번호와 필요한 값을 입력하면 키트의 확인 없이 실행됩니다**(CLI가 스스로 물을 수는 있습니다).
 > **35번(저장소에 올리기)은 창과 검은 창 어디서도 확인을 묻지 않습니다.**
 
