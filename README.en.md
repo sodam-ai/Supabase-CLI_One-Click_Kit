@@ -147,7 +147,7 @@ Terms can change, so check the [official pricing page](https://supabase.com/pric
 
 > The window (dashboard) exists **from v1.2.0**; the screens in this manual (project link first, work folder, pick from a list) are **from v1.3.0**. A `.7z` with only the files you need is on the [latest release](https://github.com/sodam-ai/Supabase-CLI_One-Click_Kit/releases/latest) page (you may need an extractor such as 7-Zip).
 > If you are new, **method 1** below is easier because Windows can extract it by itself.
-> The v1.3.0 `.7z` does not have the [latest fixes](#20-update-summary) yet. **Method 1** downloads the latest `main`, which has them.
+> The [fixes from the pre-release check](#20-update-summary) are included **from v1.3.1**. If you downloaded v1.3.0 or earlier, download again.
 
 **Method 1: ZIP file (recommended for first-time users)**
 
@@ -341,7 +341,7 @@ Items tagged **주의** (caution) go through a confirmation dialog.
 ![Confirmation dialog for item 13 with the target project name, two files to upload, and cancel and proceed buttons (example values).](docs/images/09-confirm.png)
 
 > ⚠️ **The black-window menu behaves differently.** The kit asks again only for item 2 (log out), 6 (prepare folder), 13, 14, 21, 26, the data delete in item 10, and, in item 41, commands that look hard to undo (`delete`, `reset`, `unlink`, `destroy`, `push`, `deploy`, `unset`, `remove`, `squash`, `repair`, `truncate`, `activate`, `--no-backup`, `rm`, `down`, `drop`, `query`, `secrets set`).
-> **Items 12, 21, 24, 31, 32 and 39 run without the kit's confirmation once you enter the number and values** (the CLI may still ask).
+> **Items 12, 24, 31, 32 and 39 run without the kit's confirmation once you enter the number and values** (the CLI may still ask).
 > **Item 35 (upload to storage) asks for no confirmation in either the window or the black window.**
 
 ### 10-7. Update
@@ -814,9 +814,9 @@ Supabase-CLI_One-Click_Kit/
 Based on the Git history. Click a title to expand it.
 
 <details>
-<summary><b>After v1.3.0, not yet released</b> (2026-12-28)</summary>
+<summary><b>v1.3.1</b> (2026-12-28)</summary>
 
-- Fixed problems found in a pre-release check. They are on `main`, not in the v1.3.0 `.7z`
+- Fixed problems found in a pre-release check
   - A same-named file lying in the kit folder could run instead of the real program
   - With `!` in the folder name, commands could run outside the kit folder
   - Black-window item 21 (squash migrations) merged files without asking (it now asks Y/N)

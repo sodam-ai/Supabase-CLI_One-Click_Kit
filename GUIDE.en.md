@@ -213,7 +213,7 @@ The black-window menu also runs in the work folder you chose in the window.
 ## 10. Safety rules to remember
 
 - 🔴 In the window, features marked **주의** (caution) open a confirmation dialog. **Check the target project name** before you press.
-- 🔴 **The black-window menu asks less.** Items 12, 21, 24, 31, 32 and 39 run without the kit's confirmation once you enter the number and values.
+- 🔴 **The black-window menu asks less.** Items 12, 24, 31, 32 and 39 run without the kit's confirmation once you enter the number and values.
 - 🔴 **Item 35 (upload to storage) asks for no confirmation in either the window or the black window.**
 - 💰 **Push to cloud (item 13)** changes your real online database. In the black-window menu you must also type uppercase `YES`.
 - 🟠 **Custom command (item 41)**: `db` and `storage` commands run on **your own computer** unless you add `--remote`.
