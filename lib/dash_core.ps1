@@ -75,7 +75,8 @@ function Get-KitProjectDir([string]$kitDir) {
 function Get-KitRunSpec([string]$act, $body, [string]$kitDir, [string]$supabasePath) {
     $cliArgs = @{ init = 'init'; start = 'start'; stop = 'stop'; status = 'status'; stopclean = 'stop --no-backup'; link = 'link' }
     $remote = @('delfunc', 'unset', 'deploy', 'dump', 'types') -ccontains $act
-    if (-not $remote -and @('install', 'uninstall') -cnotcontains $act -and -not $cliArgs.ContainsKey($act)) { return @{ error = 'act' } }
+    # 표(hashtable)는 대소문자를 가리지 않으므로, 아래 확인 검사와 똑같이 정확히 일치할 때만 받습니다.
+    if (-not $remote -and @('install', 'uninstall') -cnotcontains $act -and @($cliArgs.Keys) -cnotcontains $act) { return @{ error = 'act' } }
 
     # 고른 작업 폴더가 없어졌으면 다른 폴더에서 대신 실행하지 않습니다(설치는 폴더와 무관).
     $work = Get-KitWorkDir $kitDir
@@ -362,9 +363,14 @@ function Get-KitLink([string]$root) {
 
 # `db push --remote --dry-run` 출력에서 올릴 파일 이름을 꺼냅니다. 못 읽으면 $null("없음"으로 여기지 않음).
 function ConvertFrom-KitPushPreview([string]$text) {
+    $text = $text -replace '\x1b\[[0-9;]*m', ''
     $i = $text.IndexOf('Would push these migrations:')
     if ($i -ge 0) {
-        $files = @([regex]::Matches($text.Substring($i), '\d{14}_[^\\/\r\n]*?\.sql') | ForEach-Object { $_.Value } | Select-Object -Unique)
+        # CLI 는 <숫자>_이름.sql 을 모두 마이그레이션으로 칩니다. 뒤이어 나오는 seed 파일 목록은 뺍니다.
+        $block = $text.Substring($i)
+        $j = $block.IndexOf('Would seed these files:')
+        if ($j -ge 0) { $block = $block.Substring(0, $j) }
+        $files = @([regex]::Matches($block, '(?<![\w.-])\d+_[^\\/\r\n]*?\.sql(?!\w)') | ForEach-Object { $_.Value } | Select-Object -Unique)
         if ($files.Count) { return @{ upToDate = $false; files = $files } }
         return $null
     }
